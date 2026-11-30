@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.4.17";
+const VERSION = "3.4.18";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.691";
+const BREEZELL_SUPPORTED = "1.4.698";
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -175,7 +175,10 @@ const PM_TBF_DONE_RE = /\/\*bzl-offline:browserbar-fallback\*\//;
 
 /* ---- 1.4.4 (v3.0.0) 新锚点 ---- */
 const PM_B2_V3_TAIL = 'return await this._fetchCaps(e,t,o)}';
+const PM_B2_V3_TAIL_RE = /return await this\._fetchCaps\(e,t,[A-Za-z_$][\w$]*\)\}/;
+/* 1.4.698 起第三形参 o->i；用捕获组兼容所有版本 */
 const PM_B3_V3 = 'constructor(e,t,o,r,s){super();this.settingsService=t;this.logService=o;this.productService=r;this.authenticationService=s;';
+const PM_B3_V3_RE = /constructor\(e,t,([A-Za-z_$][\w$]*),r,s\)\{super\(\);this\.settingsService=t;this\.logService=\1;this\.productService=r;this\.authenticationService=s;/;
 const PM_B2_V3 = 'async getCapabilities(){let{backend:e,token:t}=await this._getBackendAndToken()';
 const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{...OCi,hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,plan:"pro",sub:"pro",exp:0}}';
 const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\//;
@@ -377,18 +380,17 @@ function patchesWorkbench() {
       find: function (s) {
         var p = s.indexOf(PM_B2_V3);
         if (p < 0) return null;
-        var q = s.indexOf(PM_B2_V3_TAIL, p);
-        if (q < 0) return null;
-        return { start: p, end: q + PM_B2_V3_TAIL.length };
+        var mm = PM_B2_V3_TAIL_RE.exec(s.slice(p));
+        if (!mm) return null;
+        return { start: p, end: p + mm.index + mm[0].length };
       } },
     { id: "B3-settings-bridge", desc: "构造器注入 BreezellOffline 桥 (v2)",
       replacement: BRIDGE + ";",
       done: "pOps:function",
       find: function (s) {
-        var p = s.indexOf(PM_B3_V3);
-        if (p < 0) return null;
-        var at = p + PM_B3_V3.length;
-        if (s.slice(at, at + 12).indexOf("(function(") === 0) return { start: at, end: at };
+        var mm = PM_B3_V3_RE.exec(s);
+        if (!mm) return null;
+        var at = mm.index + mm[0].length;
         return { start: at, end: at };
       } }
     

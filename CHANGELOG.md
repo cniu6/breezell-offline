@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 3.4.18 — 2026-11-30
+- 官方热更新 **1.4.698**（`01e7ba96f373`，36,309,354 B）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.698"`。
+- 结构变化：capabilityService 构造器第三形参 `o → i`（`this.logService=o → =i`），`getCapabilities()` 的 `_fetchCaps(e,t,o)` tail 变量也跟着变。把 B2/B3 的硬编码锚点改为**回溯引用正则**（`PM_B3_V3_RE` / `PM_B2_V3_TAIL_RE`），同一份代码同时兼容 1.4.691（o）与 1.4.698（i）。
+- 干净副本验证：35 patched / 17 skipped / 4 already，**0 notfound、0 error**，describe 全绿；真机三根 apply 后 B4 bridge 对齐 4 次，1.4.698 bridge 版本 3.4.18。
+- `ensureRuntimeLinks()` 再次自动补建 1.4.698 缺失的三个 junction。
 ## 3.4.17 — 2026-11-26
 - 官方热更新 **1.4.691**（`9767c4141a05`，35,985,034 B）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.691"`。
 - 结构与 1.4.67 一致（476 文件、缺三个 junction），`ensureRuntimeLinks()` 自动补链；28 条命中 / 16 条软跳过 / 0 报错，三根全绿。
