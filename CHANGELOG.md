@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 3.4.19 — 2026-12-02
+- 官方热更新 **1.4.6991**（`afa00baefa74`，36,524,835 B）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.6991"`。
+- **零锚点变化**：1.4.698 那套容错正则（B3/B2 形参 o→i）在 1.4.6991 上继续命中（第三形参仍是 i）；干净副本 35 patched / 17 skipped / 4 already，0 notfound / 0 error。
+- 官方这次自带三个 junction（extensions/node_modules/resources），`ensureRuntimeLinks()` 检测到已存在直接跳过；out 484 文件。
+- 1.4.6991 首次启动时 `current.json` 的 `bootAttempts=1`（有一次失败重试），本轮补丁与验证后已归零为 0。
 ## 3.4.18 — 2026-11-30
 - 官方热更新 **1.4.698**（`01e7ba96f373`，36,309,354 B）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.698"`。
 - 结构变化：capabilityService 构造器第三形参 `o → i`（`this.logService=o → =i`），`getCapabilities()` 的 `_fetchCaps(e,t,o)` tail 变量也跟着变。把 B2/B3 的硬编码锚点改为**回溯引用正则**（`PM_B3_V3_RE` / `PM_B2_V3_TAIL_RE`），同一份代码同时兼容 1.4.691（o）与 1.4.698（i）。
