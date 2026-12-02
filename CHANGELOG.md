@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 3.4.20 — 2026-12-02
+- **停用提示词抓包（F29-prompt-sniff / H3-prompt-capture）**：用户反馈网络检查失败时误以为是插件抓包拦截。已新增 `DISABLED_IDS` 硬禁用集合——`applyAll()` 最前面判定，命中即 `status:"disabled"`，**即使锚点仍在也不再注入**（`OBSOLETE_IDS` 只管"锚点找不到软跳过"，对已存在的锚点无效，所以改用硬开关）。
+- `restore` + `apply` 后三根运行文件实测：`__bzl=1;globalThis.fetch=` 包装 0 处、`case"pushPrompt"` 0 处；其余补丁（nonce / tail / f12 / browserbar / builtin）保持不变，三根全绿、checksum OK。
+- 说明：抓包包装本身只是把含 `BREEZELL_CACHE_BOUNDARY` 的请求体**复制**一份到 `breezell-offline-lastreq.json` 后原样放行，不拦不改；但既然引起误解，按用户要求彻底移除。`net::ERR_CONNECTION_CLOSED` 来自官方热更新检查的 HTTPS（直连与 7890 代理当时都 TLS 握手失败），与本插件无关。
 ## 3.4.19 — 2026-12-02
 - 官方热更新 **1.4.6991**（`afa00baefa74`，36,524,835 B）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.6991"`。
 - **零锚点变化**：1.4.698 那套容错正则（B3/B2 形参 o→i）在 1.4.6991 上继续命中（第三形参仍是 i）；干净副本 35 patched / 17 skipped / 4 already，0 notfound / 0 error。

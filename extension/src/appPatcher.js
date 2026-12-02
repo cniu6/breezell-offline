@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.4.19";
+const VERSION = "3.4.20";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.6991";
 const MARK = "/*bzl-offline:v1*/";
@@ -194,7 +194,10 @@ const OBSOLETE_IDS = {
   "F22-stream-firstbyte": 1, "F23-stream-text": 1,
   /* 1.4.63 起失效 */
   "F4-model-config-10s": 1, "A3-token-view-pro": 1
-};
+}
+
+/* 硬禁用：即使锚点存在也绝不注入。2026-12-02 用户要求停掉提示词抓包 */
+const DISABLED_IDS = { "F29-prompt-sniff": 1, "H3-prompt-capture": 1 };;
 const PM_ST_RE = /const ks=300\*1e3,Gs=40\*1e3,Cn=15\*1e3,Ur=240\*1e3,\$a=60\*1e3,Hh=90\*1e3,Pd=30\*1e3,P4=240\*1e3,qb=45\*1e3,/;
 const PM_ST_ON = 'const _bzS=globalThis.BreezellOffline&&globalThis.BreezellOffline.ms?globalThis.BreezellOffline.ms:null/*bzl-offline:stream*/,ks=_bzS?_bzS("total",3e5):3e5,Gs=_bzS?_bzS("firstByte",4e4):4e4,Cn=_bzS?_bzS("firstByteWarn",15e3):15e3,Ur=240*1e3,$a=60*1e3,Hh=90*1e3,Pd=30*1e3,P4=240*1e3,qb=45*1e3,';
 const PM_ST_DONE_RE = /\/\*bzl-offline:stream\*\//;
@@ -718,6 +721,7 @@ function applyAll(src, patches, lines, label) {
   var out = src, res = [], i, pt, loc, slice, rep;
   for (i = 0; i < patches.length; i++) {
     pt = patches[i];
+    if (DISABLED_IDS[pt.id]) { res.push({ id: pt.id, status: "disabled" }); log(lines, "INFO", label + " " + pt.id + ": 已按用户要求硬停用，不注入"); continue; }
     if (OBSOLETE_IDS[pt.id]) pt.soft = 1;
     if (pt.done && out.indexOf(pt.done) >= 0) { res.push({ id: pt.id, status: "already" }); log(lines, "INFO", label + " " + pt.id + ": 已打过"); continue; }
     if (!pt.done && pt.doneRe && pt.doneRe.test(out)) { res.push({ id: pt.id, status: "already" }); log(lines, "INFO", label + " " + pt.id + ": 已打过"); continue; }
