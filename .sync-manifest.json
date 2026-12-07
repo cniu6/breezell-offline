@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-07T02:07:11.035Z",
-  "version": "3.5.0",
+  "updatedAt": "2026-12-07T02:24:39.673Z",
+  "version": "3.5.1",
   "files": [
     "Content_Types_.xml",
     "docs/ANALYSIS.md",
@@ -24,11 +24,6 @@
     "extension/src/profiles.js",
     "extension/src/targets.js",
     "extension/tools/rollback.js",
-    "extension/ui/app.js",
-    "extension/ui/style.css",
-    "extension/window/app.js",
-    "extension/window/index.html",
-    "extension/window/style.css",
-    "release/breezell-offline-3.5.0.vsix"
+    "release/breezell-offline-3.5.1.vsix"
   ]
 }

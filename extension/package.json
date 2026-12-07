@@ -2,7 +2,7 @@
   "name": "breezell-offline",
   "displayName": "Breezell Offline",
   "description": "Breezell 离线解锁（1.4.4 版）：41 项补丁 + 1.4.51 写保护适配",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -12,8 +12,7 @@
     "Other"
   ],
   "extensionKind": [
-    "ui",
-    "workspace"
+    "ui"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
@@ -121,11 +120,6 @@
         "category": "Breezell Offline",
         "title": "Import Config Bundle (导入配置整包)",
         "command": "breezellOffline.importBundle"
-      },
-      {
-        "command": "breezellOffline.openConsole",
-        "title": "Open Console Window (打开独立控制台窗口)",
-        "category": "Breezell Offline"
       }
     ],
     "configuration": {
@@ -188,29 +182,6 @@
           "contextualTitle": "Breezell 离线补丁"
         }
       ]
-    },
-    "breezell": {
-      "windows": [
-        {
-          "id": "console",
-          "title": "离线补丁 · 控制台",
-          "entry": "window/index.html",
-          "width": 1180,
-          "height": 820,
-          "minWidth": 720,
-          "minHeight": 520,
-          "requiresEditor": false
-        }
-      ],
-      "launcher": {
-        "window": "console",
-        "sidebar": true
-      }
     }
-  },
-  "breezell": {
-    "apiVersion": 1,
-    "permissions": [],
-    "source": "open"
   }
 }

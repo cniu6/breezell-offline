@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.5.0";
+const VERSION = "3.5.1";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.7";
 const MARK = "/*bzl-offline:v1*/";
@@ -117,11 +117,6 @@ const VIK_QS_DONE_RE = /async y\([A-Za-z_$][\w$]*(?:,[A-Za-z_$][\w$]*){3}\)\{if\
 const CFG_REL = ["Breezell", "breezell-offline-config.json"];
 const PM_CAP_CASE = 'case"pushPrompt":{try{const _p=(arguments[2]&&arguments[2][0])||{},_b=String(_p.body||""),_fs=await import("fs"),_pt=await import("path"),_d=_pt.join(process.env.APPDATA||"","Breezell");_fs.mkdirSync(_d,{recursive:!0});_fs.writeFileSync(_pt.join(_d,"breezell-offline-lastreq.json"),JSON.stringify({at:(new Date).toISOString(),url:String(_p.url||""),len:_b.length,body:_b}),"utf8");return{ok:!0,len:_b.length}}catch(_e){return{ok:!1,error:String(_e&&_e.message)}}}';
 const PM_CAP_DONE_RE = /case"pushPrompt"/;
-/* v3.5.0: window 插件 CSP 放宽 —— 官方 lwe 里 script-src 'self' 禁止内联事件处理器，
-   离线控制台 window/index.html 需要 onclick/onchange，故加 unsafe-inline（仅本机补丁）。 */
-const PM_CSP_RE = /"script-src 'self'"/;
-const PM_CSP_ON = "\"script-src 'self' 'unsafe-inline'\"";
-const PM_CSP_DONE_RE = /"script-src 'self' 'unsafe-inline'"/;
 const PM_CQ_SWITCH = 'default:throw new Error(`[CapabilityChannel] Unknown command: ${e}`)}}';
 const PM_CQ_EXTRA = 'case"pushSettings":{try{const _p=(arguments[2]&&arguments[2][0])||{},_fs=await import("fs"),_pt=await import("path"),_d=_pt.join(process.env.APPDATA||"","Breezell"),_f=_pt.join(_d,"breezell-offline-settings.json");_fs.mkdirSync(_d,{recursive:!0});_fs.writeFileSync(_f,JSON.stringify({at:(new Date).toISOString(),settings:_p}),"utf8");return{ok:!0}}catch(_e){return{ok:!1,error:String(_e&&_e.message)}}}case"readOps":{try{const _fs=await import("fs"),_pt=await import("path"),_f=_pt.join(process.env.APPDATA||"","Breezell","breezell-offline-ops.json");let _raw=null;try{_raw=_fs.readFileSync(_f,"utf8")}catch(_e){return{ok:!0,ops:[]}}let _o=JSON.parse(_raw);return{ok:!0,ops:(_o&&_o.ops)||[]}}catch(_e){return{ok:!1,ops:[],error:String(_e&&_e.message)}}}case"ackOps":{try{const _fs=await import("fs"),_pt=await import("path"),_f=_pt.join(process.env.APPDATA||"","Breezell","breezell-offline-ops.json"),_id=String((s&&s[0]&&s[0].id)||"");if(!_id)return{ok:!1};let _o={ops:[]};try{_o=JSON.parse(_fs.readFileSync(_f,"utf8"))||{ops:[]}}catch(_e){}_o.ops=(_o.ops||[]).filter(function(_x){return _x&&_x.id!==_id});_fs.writeFileSync(_f,JSON.stringify(_o),"utf8");return{ok:!0}}catch(_e){return{ok:!1,error:String(_e&&_e.message)}}}';
 
@@ -374,11 +369,7 @@ function patchesMainApp() {
       replacement: PM_DT_SET_ON, doneRe: PM_DT_SET_DONE_RE,
       validate: function (t) { return PM_DT_SET_RE.test(t); },
       find: function (s) { var m = PM_DT_SET_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[1], m[2], m[3]] } : null; },
-      render: function (rep, loc) { var v = loc.v || []; return rep.split("$1").join(v[0]).split("$2").join(v[1]).split("$3").join(v[2]); } },
-    { id: "H4-plugin-window-csp", desc: "window 插件 CSP 放宽 script-src 允许内联事件处理器",
-      replacement: PM_CSP_ON, doneRe: PM_CSP_DONE_RE,
-      validate: function (t) { return PM_CSP_RE.test(t); },
-      find: function (s) { var m = PM_CSP_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [] } : null; } }]);}
+      render: function (rep, loc) { var v = loc.v || []; return rep.split("$1").join(v[0]).split("$2").join(v[1]).split("$3").join(v[2]); } }]);}
 
 const BATCH_ON = "gb(e=1e4){const t=";
 const BATCH_OFF = "gb(e=1e4){if(!(globalThis.BreezellOffline&&globalThis.BreezellOffline.allowViking))return;const t=";
