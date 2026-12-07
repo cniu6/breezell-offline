@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.4.20";
+const VERSION = "3.4.21";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.6991";
+const BREEZELL_SUPPORTED = "1.4.7";
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -154,7 +154,7 @@ const PM_DT_SET_DONE_RE = /setDevToolsAllowed\([A-Za-z_$][\w$]*,[A-Za-z_$][\w$]*
  * 不再自注册命令 —— 少一处跨版本变量依赖。
  * when 用 notEquals(config key, false)：config 未注册时值 undefined 也不会隐藏按钮。 */
 const PM_TB_RE = /([A-Za-z_$][\w$]*)\.appendMenuItems\(\[\{id:([A-Za-z_$][\w$]*)\.LayoutControlMenu,item:\{group:"2_pane_toggles",command:\{id:([A-Za-z_$][\w$]*)\.ID,title:f\(3969,null\),icon:([A-Za-z_$][\w$]*),toggled:\{condition:([A-Za-z_$][\w$]*),icon:([A-Za-z_$][\w$]*)\}\},when:([A-Za-z_$][\w$]*)\.or\(/;
-const PM_TB_ITEM = '{id:$MENU.LayoutControlMenu,item:{group:"2_pane_toggles",command:{id:"workbench.action.ensureBreezellBrowserOpen",title:"浏览器工作台 (Breezell Browser)",icon:$ICONX},when:$CTX.notEquals("config.breezellOffline.toolbarBrowserButton",!1),order:0}},/*bzl-offline:browserbar*/';
+const PM_TB_ITEM = '{id:$MENU.LayoutControlMenu,item:{group:"$GROUP",command:{id:"workbench.action.ensureBreezellBrowserOpen",title:"浏览器工作台 (Breezell Browser)",icon:$ICONX},when:$CTX.notEquals("config.breezellOffline.toolbarBrowserButton",!1),order:0}},/*bzl-offline:browserbar*/';
 /* 1.4.4 起 codicon 模块变量从 ce 改名为 se（ce.globe 已不存在，直接引用会让整个 workbench 白屏）。
    按「锚点里那个图标变量的定义」反查 codicon 模块名：<iconVar>=<fn>("name",<COD>.xxx,...)。 */
 function codiconVarOf(text, iconVar) {
@@ -184,6 +184,8 @@ const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{...OCi,h
 const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\//;
 /* titlebar 兼容写法：标题 id 数字与图标变量都可变 */
 const PM_TB_RE3 = /([A-Za-z_$][\w$]*)\.appendMenuItems\(\[\{id:([A-Za-z_$][\w$]*)\.LayoutControlMenu,item:\{group:"2_pane_toggles",command:\{id:([A-Za-z_$][\w$]*)\.ID,title:([A-Za-z_$][\w$]*)\((\d+),null\),icon:([A-Za-z_$][\w$]*),toggled:\{condition:([A-Za-z_$][\w$]*),icon:([A-Za-z_$][\w$]*)\}\},when:([A-Za-z_$][\w$]*)\.or\(/;
+/* 1.4.7：titlebar 布局组从 2_pane_toggles 改名为 navigation，且条目结构微调 */
+const PM_TB_RE4 = /([A-Za-z_$][\w$]*)\.appendMenuItems\(\[\{id:([A-Za-z_$][\w$]*)\.LayoutControlMenu,item:\{group:"navigation",command:\{id:[A-Za-z_$][\w$]*\.ID,title:[A-Za-z_$][\w$]*\(\d+,null\),[\s\S]{0,220}?\},when:([A-Za-z_$][\w$]*)\.(?:or|and)\(/;
 /* 1.4.4 已移除/换形，跳过而不报错 */
 const OBSOLETE_IDS = {
   "E3-autocheck-min-interval": 1, "E4-model-config-throttle": 1,
@@ -193,7 +195,9 @@ const OBSOLETE_IDS = {
   "F17-suppress-14056": 1, "F21-titlebar-fallback": 1,
   "F22-stream-firstbyte": 1, "F23-stream-text": 1,
   /* 1.4.63 起失效 */
-  "F4-model-config-10s": 1, "A3-token-view-pro": 1
+  "F4-model-config-10s": 1, "A3-token-view-pro": 1,
+  /* 1.4.7 起官方删除「发送前订阅门」(if(X!=="breezell"){…})，整组失效 */
+  "A2-send-gate-off": 1, "D2-agenthost-gate-off": 1
 }
 
 /* 硬禁用：即使锚点存在也绝不注入。2026-12-02 用户要求停掉提示词抓包 */
@@ -509,15 +513,21 @@ function patchesWorkbench() {
       find: function (s) { var m = PM_DT_ALLOW_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[1]] } : null; } }
     ,{ id: "F20-titlebar-browser", desc: "titlebar 增加「浏览器工作台」按钮（切换面板左侧，order 0）",
       replacement: PM_TB_ITEM, doneRe: PM_TB_DONE_RE,
-      validate: function (t) { return PM_TB_RE3.test(t) || PM_TB_DONE_RE.test(t); },
-      find: function (s) { var m = PM_TB_RE3.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[0], m[2], m[9], codiconVarOf(s, m[6]), m[6]] } : null; },
+      validate: function (t) { return PM_TB_RE3.test(t) || PM_TB_RE4.test(t) || PM_TB_DONE_RE.test(t); },
+      find: function (s) {
+        var m = PM_TB_RE3.exec(s);
+        if (m) return { start: m.index, end: m.index + m[0].length, v: [m[0], m[2], m[9], codiconVarOf(s, m[6]), m[6], "2_pane_toggles"] };
+        var m4 = PM_TB_RE4.exec(s);
+        if (m4) { var im = /icon:([A-Za-z_$][\w$]*)/.exec(m4[0]); var iv4 = im ? im[1] : ""; return { start: m4.index, end: m4.index + m4[0].length, v: [m4[0], m4[2], m4[3], codiconVarOf(s, iv4), iv4, "navigation"] }; }
+        return null;
+      },
       render: function (rep, loc) {
         var v = loc.v || [];
         var a = String(v[0] || ""), key = "appendMenuItems([", k = a.indexOf(key);
         var head = k < 0 ? a : a.slice(0, k + key.length), tail = k < 0 ? "" : a.slice(k + key.length);
         var cod = String(v[3] || ""), iv = String(v[4] || "");
         var expr = cod ? (cod + ".globe") : (iv || "void 0");
-        return head + rep.split("$MENU").join(String(v[1] || "")).split("$CTX").join(String(v[2] || "")).split("$ICONX").join(expr) + tail;
+        return head + rep.split("$MENU").join(String(v[1] || "")).split("$CTX").join(String(v[2] || "")).split("$ICONX").join(expr).split("$GROUP").join(String(v[5] || "2_pane_toggles")) + tail;
       } }
     ,{ id: "F21-titlebar-fallback", desc: "layoutControl.enabled=false 时地球按钮回落到 TitleBar 主菜单",
       replacement: PM_TBF_ITEM, doneRe: PM_TBF_DONE_RE,
@@ -1126,7 +1136,7 @@ function describeRoot(st) {
   var m = st.state.mainApp || {}, w = st.state.workbench || {}, c = st.state.checksum || {};
   var pd = st.state.product || {}, ag = st.state.agentHost || {};
   return {
-    mainApp: "caps=" + (m.capsPro ? "PRO" : "off") + " sendGate=" + (m.gateOff ? "OFF" : "on") +
+    mainApp: "caps=" + (m.capsPro ? "PRO" : "off") + " sendGate=" + naText(["A2-send-gate-off"], m.gateOff ? "OFF" : "on") +
              " tokenView=" + (m.tokenViewPro ? "PRO" : "raw") + " studio=" + (m.studioPro ? "PRO" : "free"),
     workbench: "caps=" + (w.capsPro ? "PRO" : "off") + " gate=" + (w.gateShort ? "SHORT" : "on") +
                " bridge=" + (w.bridge ? "ON" : "off"),
@@ -1149,7 +1159,7 @@ function describeRoot(st) {
     product: "controlUrl=" + (pd.controlUrlOff ? "OFF" : "on"),
     breezell: "breezell=" + (pd.breezellVersion || "?") + (pd.versionOk ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED + ")"),
     builtin: defaultBuiltinText(st.state.builtin),
-    agentHost: "caps=" + (ag.capsPro ? "PRO" : "off") + " gate=" + (ag.gateOff ? "OFF" : "on") +
+    agentHost: "caps=" + (ag.capsPro ? "PRO" : "off") + " gate=" + naText(["D2-agenthost-gate-off"], ag.gateOff ? "OFF" : "on") +
                " tokenView=" + (ag.tokenViewPro ? "PRO" : "raw"),
     checksum: (c.match ? "OK" : "MISMATCH") + (c.declared ? "" : " (not declared)")
   };

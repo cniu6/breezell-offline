@@ -2,8 +2,8 @@
 
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
-> 当前适配：**Breezell 1.4.6（安装版） + 1.4.6991（热运行时）**
-> 扩展版本：**3.4.20** ｜ 补丁定义：**44 条**
+> 当前适配：**Breezell 1.4.7（安装版，官方已移除热更新）**
+> 扩展版本：**3.4.21** ｜ 补丁定义：**44 条**
 
 ---
 
@@ -124,7 +124,7 @@ node tools\pack-vsix.js
 ```bat
 node tools\sync-repo.js --all --check   :: 先看差异，不写盘
 node tools\sync-repo.js --all           :: 写入（extension/ + docs/ + release/）
-git add -A && git commit -m "chore: 同步 v3.4.13" && git push
+git add -A && git commit -m "chore: 同步 v3.4.21" && git push
 ```
 
 - **单向**：`pkg` 是权威，仓库里被同步器写过、而源已删除的文件会被一并删掉

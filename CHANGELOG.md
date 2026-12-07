@@ -122,3 +122,11 @@
 
 ## 2.0.0 — 2026-08-28
 - 静态补丁引擎重构：锚点 + 幂等 + 语法预检 + 备份 + 补丁戳；在线模型/倍率面板。
+## 3.4.21 (2026-12-07) — 适配 Breezell 1.4.7
+
+- 安装版 1.4.7（commit 52767bab，package 1.150.0），官方已清空 hot-runtime，无热更新。
+- 新锚点：F20 titlebar 布局组 2_pane_toggles → navigation（PM_TB_RE4）；codicon 模块变量 ce→se→ae（codiconVarOf 自动反查）。
+- 官方删除「发送前订阅门」：A2-send-gate-off / D2-agenthost-gate-off 转 obsolete，状态显示 n/a。
+- 清理旧热更新 zip 65 MB（1.4.37 + 1.4.52）；hot-cache / hot-runtime 现为空。
+- 真机全绿：31 patched / 19 skipped / 4 already / 2 disabled，0 error；breezell=1.4.7 (supported)、browserBar=ON、checksum=OK。
+- 产物：breezell-offline-3.4.21.vsix 207,337 B / sha256 7e3eb80c796d7b4f01aca27c3800708c4ab9591dc44c0a07b1dfba1a4d104000。
