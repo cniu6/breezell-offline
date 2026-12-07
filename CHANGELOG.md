@@ -1,5 +1,10 @@
 # CHANGELOG
 
+> ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
+> 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
+> 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前唯一有效版本为 3.5.1**。
+
 ## 3.5.1 — 2026-12-07
 - **撤回 3.5.0 的 Breezell 独立插件窗口改造**：用户反馈独立窗口体验不好，要求改回 VS Code 页面内打开。3.5.1 已回退到 3.4.21 的 VS Code webview 控制台（`contributes.views.breezellOffline` + `openPanel` / `openPanelArea`），移除 `window/` 与 `ui/` 独立资源目录、`contributes.breezell.windows/launcher` 声明与 `H4-plugin-window-csp` 补丁。
 - 补丁定义回到 44 条；`appPatcher.js` / `extension.js` / `package.json` / `extension.vsixmanifest` 均从 f770d4d 恢复并升级版本号到 3.5.1（SUPPORTED 保持 1.4.7）。
