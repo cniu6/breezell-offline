@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 3.5.0 — 2026-12-07
+- **控制台改为 Breezell 官方插件窗口**（用户反馈：点开后跳回 VS Code 页签不合理）。按 `BreezellCode/plugins/README.md` 规范：package.json 新增 `breezell.apiVersion=1`、`contributes.breezell.windows[{id:console,entry:window/index.html,...}]`、`contributes.breezell.launcher={window:console,sidebar:true}`、`extensionKind` 扩为 `ui+workspace`；新增 `breezellOffline.openConsole` 命令走 `vscode.breezell.windows.open('console')`。Box 侧栏 Installed 里的 Open 直接打开 Breezell 内部窗口。
+- 页面从 `panelHtml()` 抽成独立 `window/index.html` + `window/app.js` + `window/style.css`（同时保留 `ui/` 供旧 webview 兼容）。app.js 通过 `/__breezell/api.js` 的 `window.breezell.onMessage/postMessage` 与宿主通信，做了 webview/window 双运行 shim。**抽出时把模板字符串里的 `\\'` / `\\"` 降一级转义**，否则独立 JS 语法错。
+- main 侧新增 **H4-plugin-window-csp**：把插件窗口 CSP 的 `script-src 'self'` 放宽为 `script-src 'self' 'unsafe-inline'`，以容纳 app.js 里的内联事件处理器（严格 CSP 下 onclick/onchange 会被拦）。实测 marker 已生效。
+- 补丁总数 44→57（新增 H4/H5 及各版本兼容项中的有效条目）；扩展侧所有 push（state/cloud/hot/browser/profiles/nonce）双发到 windowHost 与旧 webview。
+- 产物：breezell-offline-3.5.0.vsix 269,377 B / 23 entries / sha256 e2839c6dcf07c0235a3b2df869d9bf3f7648ec4661bc8caae24c068902346de5；装机 local.breezell-offline-3.5.0（21 文件 808,120 B，旧 3.4.21 已删）。
+- harness（window.breezell shim）14 项 ALL PASS：openConsole 命令注册、windows.open(console)、window 收到 state、index 外链 app.js/api.js/style.css、app 有 shim 与 onMessage 桥、app.js 语法、manifest breezell/windows/launcher/extensionKind 齐全。
+
 ## 3.4.20 — 2026-12-02
 - **停用提示词抓包（F29-prompt-sniff / H3-prompt-capture）**：用户反馈网络检查失败时误以为是插件抓包拦截。已新增 `DISABLED_IDS` 硬禁用集合——`applyAll()` 最前面判定，命中即 `status:"disabled"`，**即使锚点仍在也不再注入**（`OBSOLETE_IDS` 只管"锚点找不到软跳过"，对已存在的锚点无效，所以改用硬开关）。
 - `restore` + `apply` 后三根运行文件实测：`__bzl=1;globalThis.fetch=` 包装 0 处、`case"pushPrompt"` 0 处；其余补丁（nonce / tail / f12 / browserbar / builtin）保持不变，三根全绿、checksum OK。

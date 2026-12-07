@@ -3,16 +3,24 @@
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
 > 当前适配：**Breezell 1.4.7（安装版，官方已移除热更新）**
-> 扩展版本：**3.4.21** ｜ 补丁定义：**44 条**
+> 扩展版本：**3.5.0** ｜ 补丁定义：**57 条**
 
 ---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
 
 ## 1. 它能做什么
 
 ### 1.1 运行时补丁（写进 main.app.js / workbench.desktop.main.js / agentHostMain.js / product.json）
 
 | 组 | 补丁 | 作用 |
-|---|---|---|
+|---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。|---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。|---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。|
 | 能力与门控 | `A1–A4` `B1` `B2` `D1–D3` | 能力对象派生 pro、发送门控短路、token 视图、Studio 默认 |
 | 轮询降噪 | `E1` `E2` `F1` `F6` `F7` `F12` `F13` | 关闭更新检查、热更新自动检查、压缩调度/market/banner/会话/终端轮询 |
 | 提示词注入 | `F15` `F18` `F24` `F25` | `pSys` 前置槽位、会话 nonce 落盘、尾部槽位 `pTail`、中段槽位 `pMid` |
@@ -39,6 +47,8 @@
 不依赖云端记忆服务：本机存储 + 规则蒸馏（L0 摘要 / L1 要点 / L2 细节）+ 召回打分，注入 `midBlock` 槽位。可用官方模型、自有 OpenAI 兼容端点（本机 Ollama 也可以），或纯规则模式。
 
 ---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
 
 ## 2. 安装
 
@@ -74,13 +84,15 @@ node tools\install-hot.js
 
 ---
 
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
+
 ## 3. 目录
 
 ```
 extension/           扩展源码（entry: src/extension.js）
   src/
     extension.js     面板 + 命令 + 记忆/配置/浏览器接线
-    appPatcher.js    补丁引擎（44 条定义 + 锚点 + 预检 + 备份）
+    appPatcher.js    补丁引擎（57 条定义 + 锚点 + 预检 + 备份）
     memory.js        本地记忆（L0/L1/L2 蒸馏、召回、注入）
     browser.js       官方浏览器命令封装
     cloud.js         官方在线模型/倍率客户端（含 JWT 读取与续期）
@@ -101,6 +113,8 @@ release/             最新 vsix 成品
 ```
 
 ---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
 
 ## 4. 构建
 
@@ -124,7 +138,7 @@ node tools\pack-vsix.js
 ```bat
 node tools\sync-repo.js --all --check   :: 先看差异，不写盘
 node tools\sync-repo.js --all           :: 写入（extension/ + docs/ + release/）
-git add -A && git commit -m "chore: 同步 v3.4.21" && git push
+git add -A && git commit -m "chore: 同步 v3.5.0" && git push
 ```
 
 - **单向**：`pkg` 是权威，仓库里被同步器写过、而源已删除的文件会被一并删掉
@@ -133,6 +147,8 @@ git add -A && git commit -m "chore: 同步 v3.4.21" && git push
 - 写盘前先验版本三处一致，不一致直接退出，避免把半套版本提交上去
 
 ---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
 
 ## 5. 设计要点（为什么这么做）
 
@@ -145,10 +161,16 @@ git add -A && git commit -m "chore: 同步 v3.4.21" && git push
 
 ---
 
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
+
 ## 6. 数据与回滚
 
 | 文件 | 说明 |
-|---|---|
+|---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。|---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。|
 | `%APPDATA%\Breezell\breezell-offline-config.json` | 主配置（提示词四层、开关、浏览器首页、记忆设置） |
 | `%APPDATA%\Breezell\breezell-offline-memory.json` | 本地记忆（含回收站） |
 | `%APPDATA%\Breezell\breezell-offline-profiles\` | 多套配置 |
@@ -158,6 +180,8 @@ git add -A && git commit -m "chore: 同步 v3.4.21" && git push
 回滚：命令面板 `Breezell Offline: Restore Original`，或 `node extension/src/patchCli.js restore`。
 
 ---
+
+> **3.5.0 起：控制台改为 Breezell 官方插件窗口**（`contributes.breezell.windows` + launcher 侧栏入口），不再是 VS Code 编辑器页签。点击 Box 侧栏「离线补丁 · 控制台」的 Open 即在 Breezell 内部窗口打开；老的 vscode webview 视图仍保留兼容。window 页面在 `window/`（index.html + app.js + style.css），通过 `/__breezell/api.js` 的 `window.breezell` 与扩展宿主通信；main 侧新增 H4 补丁放宽该窗口 CSP 的 script-src 以容纳内联事件处理器。
 
 ## 7. 许可
 
