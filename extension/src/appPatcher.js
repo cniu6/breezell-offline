@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.5.1";
+const VERSION = "3.5.2";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.7";
+const BREEZELL_SUPPORTED = "1.4.743";
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -49,9 +49,9 @@ const VIK_OFF = "async t(){if(!(globalThis.BreezellOffline&&globalThis.BreezellO
 const CAPS_ANY_RE = /\{hasSuperMemory:!1,hasCustomProvider:!1,plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
 const CAPS_ANY_RE2 = /\{hasSuperMemory:(?:!1|!0),hasCustomProvider:(?:!1|!0),plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
 /* 1.4.37 起能力对象多了 hasCloudTelemetry 字段，锚点需容忍 */
-const CAPS_ANY_RE3 = /\{hasSuperMemory:(?:!1|!0),hasCustomProvider:(?:!1|!0)(?:,hasCloudTelemetry:(?:!1|!0))?,plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
-const CAPS_DONE_RE = /hasSuperMemory:!0,hasCustomProvider:!0(?:,hasCloudTelemetry:(?:!0|!1))?,plan:"pro",sub:"pro",exp:0\}/;
-const CAPS_DEF_RE3 = /\{hasSuperMemory:!1,hasCustomProvider:!1(?:,hasCloudTelemetry:!1)?,plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
+const CAPS_ANY_RE3 = /\{hasSuperMemory:(?:!1|!0),hasCustomProvider:(?:!1|!0)(?:,hasCloudTelemetry:(?:!1|!0))?(?:,hasMyth:(?:!1|!0))?,plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
+const CAPS_DONE_RE = /hasSuperMemory:!0,hasCustomProvider:!0(?:,hasCloudTelemetry:(?:!0|!1))?(?:,hasMyth:(?:!1|!0))?,plan:"pro",sub:"pro",exp:0\}/;
+const CAPS_DEF_RE3 = /\{hasSuperMemory:!1,hasCustomProvider:!1(?:,hasCloudTelemetry:!1)?(?:,hasMyth:!1)?,plan:"[^"]*",sub:"[^"]*",exp:\d+\}/;
 const STUDIO_ANY_RE = /\{hasCustomProvider:(?:!1|!0),reason:"[^"]*",plan:"[^"]*"\}/;
 const CTRL_ANY_RE = /"controlUrl"\s*:\s*"[^"]*"/;
 const SESS_POLL_RE = /setInterval\(\(\)=>this\.O\(\),60\*1e3\)/;
@@ -197,7 +197,9 @@ const OBSOLETE_IDS = {
   /* 1.4.63 起失效 */
   "F4-model-config-10s": 1, "A3-token-view-pro": 1,
   /* 1.4.7 起官方删除「发送前订阅门」(if(X!=="breezell"){…})，整组失效 */
-  "A2-send-gate-off": 1, "D2-agenthost-gate-off": 1
+  "A2-send-gate-off": 1, "D2-agenthost-gate-off": 1,
+  /* 1.4.743 官方重构后台轮询（多窗口共用一份），原 30s/2min/2.5s 锚点消失 */
+  "F6-gate30": 1, "F7-gate120": 1, "F13-presence-poll-30s": 1
 }
 
 /* 硬禁用：即使锚点存在也绝不注入。2026-12-02 用户要求停掉提示词抓包 */
@@ -270,6 +272,7 @@ function capsProOf(txt) {
   var t = String(txt || "");
   t = t.replace(/hasSuperMemory:(?:!1|!0)/, "hasSuperMemory:!0");
   t = t.replace(/hasCustomProvider:(?:!1|!0)/, "hasCustomProvider:!0");
+  t = t.replace(/hasMyth:(?:!1|!0)/, "hasMyth:!0");
   t = t.replace(/plan:"[^"]*"/, 'plan:"pro"');
   t = t.replace(/sub:"[^"]*"/, 'sub:"pro"');
   t = t.replace(/exp:\d+/, "exp:0");
@@ -330,7 +333,7 @@ function patchesMainApp() {
       find: function (s) { var m = GATE_RE.exec(s); if (!m) return null; var p = m.index, q = s.indexOf(GATE_TAIL, p); if (q < 0) return null; return { start: p, end: q + GATE_TAIL.length }; } },
     { id: "A3-token-view-pro", soft: 1, desc: "缓存 token 视图 -> pro（1.4.59 起该缓存对象已被移除，无锚点即跳过）",
       replacement: 'function $FN(){return' + MARK + '{exp:Math.floor(Date.now()/1e3)+86400,sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}', done: TOK_VIEW,
-      find: function (s) { var m = /function (\w+)\(\)\{return \w+\?\w+\(\w+\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
+      find: function (s) { var m = /function ([A-Za-z_$][\w$]*)\(\)\{return [A-Za-z_$][\w$]*\?[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
       render: function (rep, loc) { return rep.replace("$FN", loc.fn); } },
     { id: "A4-studio-default-pro", desc: "Image Studio 默认能力 -> 已授权",
       replacement: STUDIO_PRO, done: STUDIO_PRO,
@@ -636,7 +639,7 @@ function patchesAgentHost() {
       find: function (s) { var m = GATE_RE.exec(s); if (!m) return null; var p = m.index, q = s.indexOf(GATE_TAIL, p); if (q < 0) return null; return { start: p, end: q + GATE_TAIL.length }; } },
     { id: "D3-token-view-pro", desc: "agentHost 缓存 token 视图 -> pro",
       replacement: 'function $FN(){return' + MARK + '{exp:Math.floor(Date.now()/1e3)+86400,sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}', done: TOK_VIEW,
-      find: function (s) { var m = /function (\w+)\(\)\{return \w+\?\w+\(\w+\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
+      find: function (s) { var m = /function ([A-Za-z_$][\w$]*)\(\)\{return [A-Za-z_$][\w$]*\?[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
       render: function (rep, loc) { return rep.replace("$FN", loc.fn); } }]);}
 
 function patchesProduct() {

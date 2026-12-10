@@ -3,7 +3,20 @@
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
-> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前唯一有效版本为 3.5.1**。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.5.2）**。
+
+## 3.5.2 — 2026-12-11
+- 官方热更新 **1.4.743**（sha256 `2001fec39f19cb01d2415bd7b872c914180b3f12d4b3471de9b9abff80f83e15`，38,805,874 B，base 1.4.7）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.743"`。
+- 三处结构变化：①capability 对象新增 `hasMyth:!1` → 三个 caps 正则放宽 + `capsProOf()` 写 `hasMyth:!0`；②缓存 token 视图变量由 `\w` 变 `# CHANGELOG
+
+> ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
+> 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
+> 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.5.2）**。
+
+ 开头（`function yC(){return vc?ZF(vc.raw):null}`）→ A3/D3 正则放宽为 `[A-Za-z_$][\w$]*`；③官方重构后台轮询（多窗口共用一份），`F6-gate30`/`F7-gate120`/`F13-presence-poll-30s` 锚点消失 → 加入 `OBSOLETE_IDS`。
+- 干净副本验证：27 patched / 23 skipped / 4 already / 2 disabled，**0 notfound、0 error**；双根（install 1.4.7 + 1.4.743 current）apply 后全绿：`caps=PRO gate=SHORT bridge=ON` / `sys=EDITABLE nonce=HOOK` / `f12=FORCED` / `browserBar=ON` / `builtin=OK seti=OK` / `compat=clean`(current) / `breezell=1.4.743 (supported)` / `checksum OK`。
+- 产物：breezell-offline-3.5.2.vsix 207,865 B / 18 entries / sha256 `8030038c147c0cab5f0524bfd5d7b2aa63c7af915e7dd725385e31a6ca945528`；装机 local.breezell-offline-3.5.2（16 文件 623,293 B，旧 3.5.1 已删）。
 
 ## 3.5.1 — 2026-12-07
 - **撤回 3.5.0 的 Breezell 独立插件窗口改造**：用户反馈独立窗口体验不好，要求改回 VS Code 页面内打开。3.5.1 已回退到 3.4.21 的 VS Code webview 控制台（`contributes.views.breezellOffline` + `openPanel` / `openPanelArea`），移除 `window/` 与 `ui/` 独立资源目录、`contributes.breezell.windows/launcher` 声明与 `H4-plugin-window-csp` 补丁。
