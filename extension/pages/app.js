@@ -179,11 +179,11 @@ function render(m){
   LAST=m;
   try {
     var gb=document.getElementById('gb'), gg=m.guard||{};
-    if(gb){ if(gg.blocked){ gb.style.display='block'; gb.innerHTML='<b>现在改不了程序文件</b> · 从 1.4.51 开始，官方给程序目录加了写保护，插件自己没法动手。请在外部终端里执行下面这条，然后重启 Breezell：<br><code style="user-select:all">'+esc(gg.cmd||'')+'</code>'; } else { gb.style.display='none'; gb.innerHTML=''; } }
+    if(gb){ if(gg.blocked){ gb.style.display='block'; gb.innerHTML='<b>现在改不了程序文件</b> · 新版 Breezell 给程序目录加了写保护，插件自己写不进去。把下面这条复制到外部终端跑一遍，跑完重启 Breezell 就好：<br><code style="user-select:all">'+esc(gg.cmd||'')+'</code>'; } else { gb.style.display='none'; gb.innerHTML=''; } }
   } catch(e) {}
   try {
     var cb=document.getElementById('cb'), cc=m.compat||{};
-    if(cb){ if(cc.shared){ cb.style.display='block'; cb.innerHTML='<b>拼提示词的那段程序，被另一个插件也占用了</b> · 检测到有别的破甲 / 净化类插件在同一个文件里也做了改动，位置：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code>。<br>会有什么影响：①两边的改动会一层层叠上去，你写的系统提示词可能被对方再加工或过滤；②文件校验以最后写入的那一方为准，先打上的那边会显示「对不上」；③稳妥的顺序是：先跑这个插件的补丁，再重启确认。'; } else { cb.style.display='none'; cb.innerHTML=''; } }
+    if(cb){ if(cc.shared){ cb.style.display='block'; cb.innerHTML='<b>拼提示词的那段程序，被另一个插件也占用了</b> · 检测到有别的破甲 / 净化类插件也在同一批程序文件里动过手，两边改动会叠在一起。牵扯到的目录（看不懂可以跳过）：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code>。<br>会有什么影响：①两边的改动会一层层叠上去，你写的系统提示词可能被对方再加工或过滤；②文件校验以最后写入的那一方为准，先打上的那边会显示「对不上」；③稳妥的顺序是：先跑这个插件的补丁，再重启确认。'; } else { cb.style.display='none'; cb.innerHTML=''; } }
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
