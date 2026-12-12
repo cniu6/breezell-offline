@@ -3,7 +3,13 @@
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
-> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.5.2）**。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.5.3）**。
+
+## 3.5.3 — 2026-12-12
+- 官方热更新 **1.4.752**（sha256 `dc3813f3a03be089b9a545f495d02e77608ac5a0d9a1c5ab324ecd259675aaed`，38,805,874 B，base 1.4.7）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.752"`；补丁定义 50 条。
+- **默认解锁全部 8 个内置模式**（Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth）。勘明 1.4.752 的下拉数据源 `t7l` 本就含全 8 模式，真正锁点只有两处 gate：新增 `F32-myth-gate-off`（gateMyth 恒 allowed）、`F33-mode-access-off`（Gnt 恒 unlocked，6 个调用点语义一致）；`A5-myth-cap-main` / `D4-myth-cap-host` 把主进程与 agentHost 能力视图 `hasMyth` 写成 true；B2 短路对象补 `hasMyth:!0` 并加 `PM_B2_V3_LEGACY_RE` 就地升级旧版短路（避免 install 1.4.7 / 1.4.743 根因 doneRe 升级而报锚点丢失）。
+- 三根真机 apply 全绿、0 ERROR：install(1.4.7) / 1.4.752 current / 1.4.743；current 根 marker 实测 myth=1 / modeacc=1 / hasMyth:!0=2 / hm main=1 / hm host=1；`checksum OK`。
+- 产物：breezell-offline-3.5.3.vsix 208,810 B / 18 entries / sha256 `6c4e6d3e4ef94cf103f12cf54ccd57bc762442388e269b46348cb7932cd3e8c0`；装机 local.breezell-offline-3.5.3（16 文件 626,512 B，旧 3.5.2 已删）。
 
 ## 3.5.2 — 2026-12-11
 - 官方热更新 **1.4.743**（sha256 `2001fec39f19cb01d2415bd7b872c914180b3f12d4b3471de9b9abff80f83e15`，38,805,874 B，base 1.4.7）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.743"`。

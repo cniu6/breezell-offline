@@ -1,8 +1,8 @@
 {
   "name": "breezell-offline",
   "displayName": "Breezell Offline",
-  "description": "Breezell 离线解锁（1.4.4 版）：41 项补丁 + 1.4.51 写保护适配",
-  "version": "3.5.2",
+  "description": "Breezell 离线解锁（1.4.752 版）：全内置模式默认解锁 + 写保护适配 + 官方设置/配置管理",
+  "version": "3.5.3",
   "publisher": "local",
   "license": "MIT",
   "engines": {

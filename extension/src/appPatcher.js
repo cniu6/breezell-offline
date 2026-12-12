@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.5.2";
+const VERSION = "3.5.3";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.743";
+const BREEZELL_SUPPORTED = "1.4.752";
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -180,8 +180,23 @@ const PM_B2_V3_TAIL_RE = /return await this\._fetchCaps\(e,t,[A-Za-z_$][\w$]*\)\
 const PM_B3_V3 = 'constructor(e,t,o,r,s){super();this.settingsService=t;this.logService=o;this.productService=r;this.authenticationService=s;';
 const PM_B3_V3_RE = /constructor\(e,t,([A-Za-z_$][\w$]*),r,s\)\{super\(\);this\.settingsService=t;this\.logService=\1;this\.productService=r;this\.authenticationService=s;/;
 const PM_B2_V3 = 'async getCapabilities(){let{backend:e,token:t}=await this._getBackendAndToken()';
-const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{...OCi,hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,plan:"pro",sub:"pro",exp:0}}';
-const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\//;
+const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{...OCi,hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
+const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\/\{[^}]*hasMyth:!0/;
+/* 老版本（<=1.4.7 / 1.4.743）已有 bzl-offline:caps 短路对象但缺 hasMyth。
+   doneRe 要求 hasMyth:!0 后它们会被判「未打」，而原锚点已被替换 → find 必须兼容旧短路对象就地升级。 */
+const PM_B2_V3_LEGACY_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\/\{[^}]*hasSuperMemory:!0[^}]*\}\}/;
+/* 1.4.752 模式解锁：下拉数据源 t7l 本就含全部 8 模式（normal/plan/analyze/agent/entanglement/agent_teams/dark_selene/myth），
+   真正的锁只在两处 gate：myth -> gateMyth()/_gate("my") 读 hasMyth；entanglement/agent_teams -> Gnt(access)。
+   B2 短路对象带 hasMyth:!0；F30/F31 直接短路两处 gate，保证所有模式默认可用。 */
+const PM_GATEMYTH_OLD = 'async gateMyth(){return this._gate("my")}';
+const PM_GATEMYTH_ON = 'async gateMyth(){return/*bzl-offline:myth*/{allowed:!0,reason:"ok",plan:"offline"}}';
+const PM_GATEMYTH_DONE_RE = /bzl-offline:myth/;
+const PM_GATEACC_OLD = 'function Gnt({access:n,known:o}){return!o||n===null||n.enforced&&!n.unlocked}';
+const PM_GATEACC_ON = 'function Gnt({access:n,known:o}){return/*bzl-offline:modeacc*/!1}';
+const PM_GATEACC_DONE_RE = /bzl-offline:modeacc/;
+const PM_HM_MAIN_OLD = 'hasMyth:n.my!==!1';
+const PM_HM_HOST_OLD = 'hasMyth:t.my!==!1';
+const PM_HM_ON = 'hasMyth:!0/*bzl-offline:hm*/';
 /* titlebar 兼容写法：标题 id 数字与图标变量都可变 */
 const PM_TB_RE3 = /([A-Za-z_$][\w$]*)\.appendMenuItems\(\[\{id:([A-Za-z_$][\w$]*)\.LayoutControlMenu,item:\{group:"2_pane_toggles",command:\{id:([A-Za-z_$][\w$]*)\.ID,title:([A-Za-z_$][\w$]*)\((\d+),null\),icon:([A-Za-z_$][\w$]*),toggled:\{condition:([A-Za-z_$][\w$]*),icon:([A-Za-z_$][\w$]*)\}\},when:([A-Za-z_$][\w$]*)\.or\(/;
 /* 1.4.7：titlebar 布局组从 2_pane_toggles 改名为 navigation，且条目结构微调 */
@@ -339,6 +354,11 @@ function patchesMainApp() {
       replacement: STUDIO_PRO, done: STUDIO_PRO,
       validate: function (t) { return STUDIO_ANY_RE.test(t) && t.indexOf("verify_failed") >= 0; },
       find: function (s) { var m = STUDIO_ANY_RE.exec(s); if (!m) return null; if (m[0].indexOf("verify_failed") < 0) return null; return { start: m.index, end: m.index + m[0].length }; } }
+    /* 1.4.752 主进程能力视图也带 hasMyth:!0（与 workbench gate 对称） */
+    ,{ id: "A5-myth-cap-main", desc: "主进程 capability 归一化 hasMyth -> 恒 true", soft: 1,
+      replacement: PM_HM_ON, done: PM_HM_ON,
+      validate: function (t) { return PM_HM_MAIN_OLD === t; },
+      find: function (s) { var p = s.indexOf(PM_HM_MAIN_OLD); return p < 0 ? null : { start: p, end: p + PM_HM_MAIN_OLD.length }; } }
     ,{ id: "E1-disable-updates", desc: "update service 恒走 Disabled 分支",
       replacement: UPDATE_GETTER_OFF, done: UPDATE_GETTER_OFF,
       validate: function (t) { return UPDATE_GETTER_ON_RE.test(t); },
@@ -388,11 +408,13 @@ function patchesWorkbench() {
     { id: "B2-gate-short-circuit", desc: "capabilityService.getCapabilities() -> 恒 pro/allowed",
       replacement: PM_B2_V3_ON, done: PM_B2_V3_ON, doneRe: PM_B2_V3_DONE_RE,
       find: function (s) {
+        var mm = PM_B2_V3_LEGACY_RE.exec(s);
+        if (mm) return { start: mm.index, end: mm.index + mm[0].length };
         var p = s.indexOf(PM_B2_V3);
         if (p < 0) return null;
-        var mm = PM_B2_V3_TAIL_RE.exec(s.slice(p));
-        if (!mm) return null;
-        return { start: p, end: p + mm.index + mm[0].length };
+        var mt = PM_B2_V3_TAIL_RE.exec(s.slice(p));
+        if (!mt) return null;
+        return { start: p, end: p + mt.index + mt[0].length };
       } },
     { id: "B3-settings-bridge", desc: "构造器注入 BreezellOffline 桥 (v2)",
       replacement: BRIDGE + ";",
@@ -408,6 +430,15 @@ function patchesWorkbench() {
       doneRe: new RegExp('g\\.BreezellOffline=Object\\.assign\\(g\\.BreezellOffline\\|\\|\\{\\},\\{version:"' + VERSION.replace(/\./g, "\\.") + '"'),
       replacement: 'g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"',
       find: function (s) { var m = /g\.BreezellOffline=Object\.assign\(g\.BreezellOffline\|\|\{\},\{version:"[^"]*"/.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
+    /* 1.4.752 全模式解锁：下拉 t7l 已含 8 模式，只需拆两处 gate */
+    ,{ id: "F32-myth-gate-off", desc: "Myth 模式门控 -> 恒 allowed（gateMyth 短路）", soft: 1,
+      replacement: PM_GATEMYTH_ON, doneRe: PM_GATEMYTH_DONE_RE,
+      validate: function (t) { return PM_GATEMYTH_OLD === t; },
+      find: function (s) { var p = s.indexOf(PM_GATEMYTH_OLD); return p < 0 ? null : { start: p, end: p + PM_GATEMYTH_OLD.length }; } }
+    ,{ id: "F33-mode-access-off", desc: "Entanglement/Teams 模式门控 -> 恒 unlocked（Gnt 短路）", soft: 1,
+      replacement: PM_GATEACC_ON, doneRe: PM_GATEACC_DONE_RE,
+      validate: function (t) { return PM_GATEACC_OLD === t; },
+      find: function (s) { var p = s.indexOf(PM_GATEACC_OLD); return p < 0 ? null : { start: p, end: p + PM_GATEACC_OLD.length }; } }
     ,{ id: "F1-hotdef-off", desc: "workbench 热更新自检默认关闭",
       expected: HOTDEF_ON, replacement: HOTDEF_OFF, done: HOTDEF_OFF,
       find: function (s) { var p = s.indexOf(HOTDEF_ON); return p < 0 ? null : { start: p, end: p + HOTDEF_ON.length }; } }
@@ -640,7 +671,12 @@ function patchesAgentHost() {
     { id: "D3-token-view-pro", desc: "agentHost 缓存 token 视图 -> pro",
       replacement: 'function $FN(){return' + MARK + '{exp:Math.floor(Date.now()/1e3)+86400,sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}', done: TOK_VIEW,
       find: function (s) { var m = /function ([A-Za-z_$][\w$]*)\(\)\{return [A-Za-z_$][\w$]*\?[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
-      render: function (rep, loc) { return rep.replace("$FN", loc.fn); } }]);}
+      render: function (rep, loc) { return rep.replace("$FN", loc.fn); } },
+    /* 1.4.752 agentHost 侧能力视图同样带 hasMyth */
+    { id: "D4-myth-cap-host", desc: "agentHost capability 归一化 hasMyth -> 恒 true", soft: 1,
+      replacement: PM_HM_ON, done: PM_HM_ON,
+      validate: function (t) { return PM_HM_HOST_OLD === t; },
+      find: function (s) { var p = s.indexOf(PM_HM_HOST_OLD); return p < 0 ? null : { start: p, end: p + PM_HM_HOST_OLD.length }; } }]);}
 
 function patchesProduct() {
   return _filt([
