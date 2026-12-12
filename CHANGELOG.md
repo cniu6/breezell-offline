@@ -5,6 +5,15 @@
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
 > Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.1）**。
 
+## 3.6.2 — 2026-12-12
+- **纯文案改造（说人话），不新增页面、不新增入口、不改功能**：按用户要求，面板里所有解释文字、功能说明、注入点说明全部改成正常人能看懂的中文，代码代号不再出现在正文里。依旧是"全装在一个 Box 空间页"的形态。
+- **补丁状态全部翻成中文**：原来直接糊在界面上的 31 个技术标记（`caps=PRO` / `f12=FORCED` / `gate=SHORT` / `nonce=HOOK` / `compat=SHARED(hm)` 之类）现在渲染成「中文名：中文说法」，正常绿/异常红，鼠标悬停还能看原文；`n/a` 显示成「这一版没有这个补丁点」。组名（mainApp / workbench / poll / viking / prompts / devtools / agentHost …）也一并翻成中文（主程序 / 界面主文件 / 发请求前拦一道 / 心跳秒数 / 提示词拼装 / 开发者工具 / 后台代理进程 …），判断绿红的表也同步改成认新值。
+- **提示词注入点说明改写**：标题从术语堆改成「你写的东西是怎么进去的」，四句话讲清主提示词 / 追加内容 / 模式说明 / 工具清单各改哪块、有什么效果；代码代号（F15 / pSys / pExtra / pModeOf / Se / pTools）全部收进折叠的"技术细节（给排查用，看不懂可以跳过）"。
+- **其余页面同步口语化**：会话标识页（这串值怎么来的 / 用在哪 / 为什么能看不能发）、性能页（4 个后台任务的真实作用 + 内存占用改成"一共 X MB，其中脚本自己用的 Y MB"）、官方开关页（"官方开关一共 / 你接管了几项"）、标题栏按钮自检（按钮补丁（主位置）/（备用位置）、Breezell 的布局控件、布局控件的摆法）、写保护提示、插件撞车提示、以及各类 toast 文案。
+- 顺手删掉 3.6.1 漏删的「移到面板区」按钮；修正标题栏自检里"插件版本"一行的判断（原来恒判红）。
+- 验证：harness **51/51 PASS**（版本三处 / 单空间单 frame 页 / 无 views、无状态栏、无 webview 残留 / 词典与人话文案断言 / 三份 JS 语法 / 体积）；装机 `local.breezell-offline-3.6.2`（19 文件 741,312 B）。
+- 产物：breezell-offline-3.6.2.vsix 247,925 B / 21 entries / sha256 `feff2747b7e98afab622f60eeb75ce55c2f2b23d9d95deefc75113b0c9db2eab`。
+
 ## 3.6.1 — 2026-12-12
 - **按用户要求把"完整面板"彻底迁进自己写的 Box 空间 frame，不再依赖官方原生 blocks 内容**：Box 空间 `offline` 只保留 1 个页面 `{id:"console",frame:{entry:"pages/console.html"}}`，就是完整自写控制台（10 页签：概览/浏览器/提示词/配置/模型/官方开关/会话/性能/设置/日志）；删掉原 overview 原生 blocks 页。打开插件即默认进入这个自写 frame。
 - **清除所有散落入海口**：`package.json` 删 `contributes.viewsContainers` / `contributes.views`（侧栏）、`activationEvents` 去掉 `onView:breezellOffline.view`、`commands` 删 `breezellOffline.openPanelArea`（Ctrl+J 面板区）；`extension.js` 删 `openPanel()`（VS Code 页签 webview）/ `registerViewProvider()`（Ctrl+J）/ `createStatusBarItem`（下方状态栏入口）/ 面板里的"移到面板区"按钮，删 `panel`/`viewHost` 变量与全部 `panel.webview.postMessage`，统一走 `spacePost()` 广播到 Box surface。**Box 空间是唯一入口。**

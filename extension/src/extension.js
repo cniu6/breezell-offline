@@ -438,7 +438,7 @@ function runReport() {
   ch().show(true);
   flog("report manual: allOk=" + rep.allOk);
   if (rep.files && rep.files[0]) {
-    vscode.window.showInformationMessage("状态报告已生成（" + (rep.allOk ? "全部已生效" : "存在未生效项") + "）", "打开报告文件")
+    vscode.window.showInformationMessage("状态报告已生成（" + (rep.allOk ? "全部正常" : "有项目没打上") + "）", "打开报告文件")
       .then(function (p) { if (p) vscode.env.openExternal(vscode.Uri.file(rep.files[0])); });
   }
   return rep;
@@ -940,7 +940,7 @@ function rebuildModels() {
       vscode.window.showInformationMessage("模型目录已刷新：" + r.count + " 条（来源：" + r.source + "）");
     } catch (e) { vscode.window.showErrorMessage("写入模型目录失败：" + String(e && e.message)); }
   } else {
-    vscode.window.showWarningMessage("没能从运行时里抽到模型目录（锚点未匹配）。");
+    vscode.window.showWarningMessage("没能从程序里读到模型目录（程序结构跟预期不一样，没找到那段）。");
   }
   pushPanel(true);
 }
@@ -1271,7 +1271,7 @@ function handlePanelMsg(m) {
       var which = String((m.data && m.data.which) || "");
       var done = [];
       if (which === "toolbar" || which === "both") {
-        if (setToolbarBrowser(true)) done.push("已打开 toolbarBrowserButton");
+        if (setToolbarBrowser(true)) done.push("已打开：标题栏上的浏览器按钮");
       }
       if (which === "layout" || which === "both") {
         try {
@@ -3479,28 +3479,28 @@ function titlebarDiag() {
     if (!good && fix) out.fixes.push(fix);
   }
 
-  L("扩展版本", "v" + P.VERSION, P.VERSION === "2.7.0", "旧版本面板没有这页自检，也没有 F21 兜底。", "reload");
-  L("补丁落点 F20", out.roots.f20 + " / " + out.roots.total + " 个根",
+  L("插件版本", "v" + P.VERSION, true, "现在装的就是这个版本。", "");
+  L("按钮补丁（主位置）", out.roots.f20 + " / " + out.roots.total + " 个程序目录",
     !repatchNeeded,
-    repatchNeeded ? "没有任何运行时根带上 titlebar 按钮补丁，先重打。" : "已写入 " + out.roots.f20 + " 个根（含当前生效的）。",
+    repatchNeeded ? "没有任何一处程序文件打上「标题栏按钮」这个补丁，先点「重打补丁」。" : "已经写进 " + out.roots.f20 + " 个程序目录（含现在正在用的那个）。",
     repatchNeeded ? "repatch" : "");
-  L("补丁落点 F21（兜底）", out.roots.f21 + " / " + out.roots.total + " 个根",
+  L("按钮补丁（备用位置）", out.roots.f21 + " / " + out.roots.total + " 个程序目录",
     !!out.roots.f21,
-    out.roots.f21 ? "关掉布局控件时地球按钮会回落到 TitleBar 主菜单，不会消失。" : "缺少兜底：一旦布局控件被关，按钮就没了。",
+    out.roots.f21 ? "布局控件被关掉时，地球按钮会自动挪到标题栏主菜单里，不会凭空消失。" : "少了这道备用：一旦布局控件被关掉，按钮就找不到了。",
     out.roots.f21 ? "" : "repatch");
-  L("开关 toolbarBrowserButton", btnOn ? "开" : "关", btnOn,
-    btnOn ? "补丁的 when 读它，切换即时生效。" : "关着时两个挂载点都不渲染，这就是看不到按钮的直接原因。",
+  L("开关：标题栏按钮", btnOn ? "开" : "关", btnOn,
+    btnOn ? "补丁看这个开关决定画不画按钮，改完立刻生效。" : "这个开关关着时，两个位置都不会画按钮 —— 这就是看不到按钮的直接原因。",
     btnOn ? "" : "toolbar");
-  L("workbench.layoutControl.enabled",
-    lcEnabled === false ? "false（已关掉）" : (lcEnabled === undefined ? "未设置（默认 true）" : "true"),
+  L("Breezell 的布局控件",
+    lcEnabled === false ? "已关掉" : (lcEnabled === undefined ? "没设过（默认是开）" : "开着"),
     lcEnabled !== false,
     lcEnabled === false
-      ? "关掉它会把整个 LayoutControlMenu 置 void 0；此时只能靠 F21 挂在 TitleBar 上。"
-      : "开着，titlebar 的布局控件组正常渲染。",
+      ? "关掉布局控件后，按钮原来待的那个位置整块都不画了，只能靠备用位置挂到标题栏上。"
+      : "开着，按钮可以放在「切换面板」按钮左边。",
     lcEnabled === false ? "layout" : "");
-  L("workbench.layoutControl.type",
-    lcType === undefined ? "未设置（默认 toggles）" : String(lcType), true,
-    "只决定按钮挂在哪：toggles/both 走 F20（面板开关左边），menu 走 F21（TitleBar 主菜单）。", "");
+  L("布局控件的摆法",
+    lcType === undefined ? "没设过（默认是按钮组）" : String(lcType), true,
+    "这个只决定按钮摆在哪：按钮组 / 两者都显示 → 放在「切换面板」按钮左边；菜单 → 收进标题栏主菜单。", "");
 
   /* 结论：说清楚「现在应该在哪里看到它」 */
   if (!btnOn) out.where = "none";

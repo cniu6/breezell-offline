@@ -3,7 +3,7 @@
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
 > 当前适配：**Breezell 1.4.752（热更新，安装基线 1.4.7）**
-> 扩展版本：**3.6.1** ｜ 补丁定义：**50 条** ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
+> 扩展版本：**3.6.2** ｜ 补丁定义：**50 条** ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
 >
 > 控制台已完整迁入 **自写的 Breezell Box 空间 frame**（`pages/console.html`，10 页签完整面板）：在 Box 顶部空间切换器选择「离线补丁控制台」进入，**这是唯一入口**——侧栏、Ctrl+J 面板区、状态栏、VS Code 编辑器页签等其余入口已全部移除，不再依赖官方原生 blocks 内容。
 

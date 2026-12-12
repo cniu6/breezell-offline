@@ -96,13 +96,51 @@ function uiToast(msg,cls){
 var MODEKEYS=['agent','analyze','plan','normal','entanglement','agent_teams'];
 var LAST={base:{systemPrompt:'',modes:{}},cfg:{prompts:{modes:{}}}};
 var GOOD={'caps=PRO':1,'sendGate=OFF':1,'gate=OFF':1,'tokenView=PRO':1,'studio=PRO':1,'gate=SHORT':1,'bridge=ON':1,'bridge=v2':1,'updates=OFF':1,'hotAuto=OFF':1,'acMin=30m':1,'modelCfg=30m':1,'modelCfg=10m':1,'sched10s=OFF':1,'market=6h':1,'banner=10m':1,'sess=10m':1,'term=10m':1,'presence=30s':1,'endpoint=GUARD':1,'batch=OFF':1,'sys=EDITABLE':1,'mode=EDITABLE':1,'cfgChannel=ON':1,'controlUrl=OFF':1,'checksum=OK':1,'no14056=OFF':1,'nonce=HOOK':1,'f12=FORCED':1,'browserBar=ON':1,'browserBar=ON+fb':1,'builtin=OK':1,'seti=OK':1,'stream=TUNABLE':1};
+/* ===== 3.6.2：把技术黑话翻成人话（原文保留在 tooltip / 技术细节里） ===== */
+var PLAINKEY={
+ caps:{n:'功能解锁',v:{'PRO':['已开',1],'off':['没开',0]}},
+ sendGate:{n:'发送拦截',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ tokenView:{n:'用量显示',v:{'PRO':['完整',1],'raw':['只给原始数字',0]}},
+ studio:{n:'Studio',v:{'PRO':['已解锁',1],'free':['免费版',0]}},
+ gate:{n:'等待限制',v:{'SHORT':['已缩短',1],'OFF':['已关闭',1],'on':['还没动',0]}},
+ bridge:{n:'配置通道',v:{'ON':['已连通',1],'v2':['已连通',1],'off':['断了',0],'v1':['旧版本',0]}},
+ updates:{n:'自动更新',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ hotAuto:{n:'后台热更新',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ acMin:{n:'自动检查间隔',v:{'30m':['30 分钟一次',1],'1s':['1 秒一次',0]}},
+ modelCfg:{n:'模型配置刷新',v:{'30m':['30 分钟',1],'10m':['10 分钟',1],'30s':['30 秒',0],'10s':['10 秒',0]}},
+ sched10s:{n:'10 秒轮询',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ market:{n:'插件市场刷新',v:{'6h':['6 小时',1],'5m':['5 分钟',0]}},
+ banner:{n:'公告刷新',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
+ sess:{n:'会话同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
+ term:{n:'终端同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
+ presence:{n:'在线状态上报',v:{'30s':['30 秒一次',1],'2.5s':['2.5 秒一次',0]}},
+ endpoint:{n:'记忆向量接口',v:{'GUARD':['已挡住',1],'on':['还开着',0]}},
+ batch:{n:'批量上传',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ sys:{n:'系统提示词',v:{'EDITABLE':['可以改',1],'fixed':['锁死了',0]}},
+ mode:{n:'模式说明',v:{'EDITABLE':['可以改',1],'fixed':['锁死了',0]}},
+ cfgChannel:{n:'配置下发',v:{'ON':['已接通',1],'off':['没接上',0]}},
+ nonce:{n:'会话标识抓取',v:{'HOOK':['已挂钩',1],'off':['没挂钩',0]}},
+ f12:{n:'F12 开发者工具',v:{'FORCED':['已强制打开',1],'HALF':['只开了一半',0],'gated':['被官方关着',0]}},
+ browserBar:{n:'标题栏地球按钮',v:{'ON':['已显示',1],'ON+fb':['已显示（走备用位置）',1],'off':['没开',0]}},
+ compat:{n:'和其他插件',v:{'clean':['没有冲突',1],'SHARED(hm)':['撞车了',0]}},
+ stream:{n:'卡死超时',v:{'TUNABLE':['可以调',1],'fixed':['改不了',0]}},
+ no14056:{n:'14056 报错弹窗',v:{'OFF':['已关',1],'on':['还弹',0]}},
+ controlUrl:{n:'控制地址上报',v:{'OFF':['已关',1],'on':['还开着',0]}},
+ builtin:{n:'内置扩展',v:{'OK':['在',1],'MISSING':['没了',0],'unknown':['读不到',0]}},
+ seti:{n:'内置图标',v:{'OK':['在',1],'LOST':['丢了',0]}},
+ checksum:{n:'文件校验',v:{'OK':['对得上',1],'MISMATCH':['对不上',0]}}
+};
+var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'有没有跟别的插件撞车',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function chips(v){
   return String(v||'').split(' ').filter(Boolean).map(function(t){
     var i=t.indexOf('=');
     if(i<0)return '<span class="chip">'+esc(t)+'</span>';
-    var k=t.slice(0,i), val=t.slice(i+1), cls=(GOOD[t]||val==='n/a'||val==='ONn/a')?'g':'r';
-    return '<span class="chip '+cls+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';
+    var k=t.slice(0,i), val=t.slice(i+1), def=PLAINKEY[k];
+    if(!def)return '<span class="chip '+((GOOD[t]||val==='n/a')?'g':'r')+'" title="原文：'+esc(t)+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';
+    if(val==='n/a')return '<span class="chip" title="原文：'+esc(t)+'">'+esc(def.n)+'：<b>这一版没有这个补丁点</b></span>';
+    var hit=def.v[val];
+    return '<span class="chip '+(hit&&hit[1]?'g':'r')+'" title="原文：'+esc(t)+'">'+esc(def.n)+'：<b>'+esc(hit?hit[0]:val)+'</b></span>';
   }).join('');
 }
 function setVal(id,val,isOvr){var e=document.getElementById(id);if(!e)return;if(document.activeElement===e&&e.value!==val)return;e.value=val;e.className=isOvr?'ovr':'';}
@@ -141,17 +179,17 @@ function render(m){
   LAST=m;
   try {
     var gb=document.getElementById('gb'), gg=m.guard||{};
-    if(gb){ if(gg.blocked){ gb.style.display='block'; gb.innerHTML='<b>运行时拒绝写入</b> · 1.4.51 起官方在扩展宿主加了程序目录写保护，插件不能自行打补丁。请在外部终端执行 <code style="user-select:all">'+esc(gg.cmd||'')+'</code> 然后重启 Breezell。'; } else { gb.style.display='none'; gb.innerHTML=''; } }
+    if(gb){ if(gg.blocked){ gb.style.display='block'; gb.innerHTML='<b>现在改不了程序文件</b> · 从 1.4.51 开始，官方给程序目录加了写保护，插件自己没法动手。请在外部终端里执行下面这条，然后重启 Breezell：<br><code style="user-select:all">'+esc(gg.cmd||'')+'</code>'; } else { gb.style.display='none'; gb.innerHTML=''; } }
   } catch(e) {}
   try {
     var cb=document.getElementById('cb'), cc=m.compat||{};
-    if(cb){ if(cc.shared){ cb.style.display='block'; cb.innerHTML='<b>提示词装配点被共用</b> · 检测到另一个破甲/净化类插件（hm 包装）在同一段代码里做了改写，根：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code>。<br>影响：①两边的 <code>pSys</code> 会依次串起来，你的系统提示词可能被对方二次加工或过滤；②官方校验和由最后写入的一方决定，先打的那边会显示校验不一致；③重打顺序建议先跑本插件 CLI，再重启验证。'; } else { cb.style.display='none'; cb.innerHTML=''; } }
+    if(cb){ if(cc.shared){ cb.style.display='block'; cb.innerHTML='<b>拼提示词的那段程序，被另一个插件也占用了</b> · 检测到有别的破甲 / 净化类插件在同一个文件里也做了改动，位置：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code>。<br>会有什么影响：①两边的改动会一层层叠上去，你写的系统提示词可能被对方再加工或过滤；②文件校验以最后写入的那一方为准，先打上的那边会显示「对不上」；③稳妥的顺序是：先跑这个插件的补丁，再重启确认。'; } else { cb.style.display='none'; cb.innerHTML=''; } }
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
   try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):''; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):''); _sp.className='chip '+((!m.supported||!_mine||_mine===m.supported)?'g':'r'); } } catch(e) {}
   var ab=document.getElementById('allok');
-  if(ab){ ab.className='badge '+(m.allOk?'g':'b'); ab.textContent=m.allOk?'全部已生效':'存在未生效项'; }
+  if(ab){ ab.className='badge '+(m.allOk?'g':'b'); ab.textContent=m.allOk?'全部正常':'有项目没打上'; }
   setTxt('cfgpath',m.cfgFile||'-');
   setTxt('p1',m.cfgFile||'-');
   setTxt('p2',m.logFile||'-');
@@ -168,17 +206,18 @@ function render(m){
   var _rSame=!!_rsig && _rsig===_lastRowsSig;
   if(!_rSame)_lastRowsSig=_rsig;
   if(!_rSame) rows.forEach(function(r){
+    var _lbl=String(r.label||'').replace(' (current)','（正在用的这一套）');
     h+='<div style="padding:9px 0;border-top:1px dashed rgba(127,127,127,.16)">'
-     + '<div style="display:flex;gap:8px;align-items:baseline"><span class="nm" style="font-size:12px;font-weight:600">'+esc(r.label)+'</span>'
+     + '<div style="display:flex;gap:8px;align-items:baseline"><span class="nm" style="font-size:12px;font-weight:600">'+esc(_lbl)+'</span>'
      + '<span class="mut" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.root)+'">'+esc(r.root)+'</span></div>';
     (r.items||[]).forEach(function(it){
-      h+='<div class="row"><span class="k">'+esc(it.k)+'</span><span class="vs">'+chips(it.v)+'</span></div>';
+      h+='<div class="row"><span class="k">'+esc(PLAINGROUP[it.k]||it.k)+'</span><span class="vs">'+chips(it.v)+'</span></div>';
     });
     h+='</div>';
   });
   var stb=document.getElementById('st');
-  if(stb&&!_rSame)stb.innerHTML=h||'<div class="mut">（未发现运行时目录）</div>';
-  setTxt('stsum',rows.length?(' · 共 '+rows.length+' 个根'):'');
+  if(stb&&!_rSame)stb.innerHTML=h||'<div class="mut">没找到 Breezell 的程序目录。</div>';
+  setTxt('stsum',rows.length?(' · 一共 '+rows.length+' 个文件'):'');
 
   var base=m.base||{systemPrompt:'',modes:{}}, P0=(m.cfg&&m.cfg.prompts)||{};
   var ovSys=(typeof P0.systemPrompt==='string')?P0.systemPrompt:'';
@@ -313,39 +352,39 @@ function renderNonce(n){
   var box=document.getElementById('nbox'); if(!box)return;
   setTxt('nwhen', n&&n.at?(' · '+agoOf(n.ageMs)):'');
   if(!n||!n.nonce){
-    box.innerHTML='<div class="mut">暂无记录 —— 先发一条对话，抓钩会在组装请求时把 nonce 落盘。</div>';
+    box.innerHTML='<div class="mut">还没有记录。先随便发一条对话，插件会在发请求的时候把它记下来。</div>';
     return;
   }
   var v=String(n.nonce);
-  var warn=n.fallback?'<span class="chip r">未鉴权占位值</span>':'<span class="chip g">已鉴权</span>';
+  var warn=n.fallback?'<span class="chip r">占位值（不是真的）</span>':'<span class="chip g">真的</span>';
   var seg = v.length>=36
     ? '<span class="chip"><span class="kk">time_low</span><b>'+esc(v.slice(0,8))+'</b></span>'
       +'<span class="chip"><span class="kk">time_mid</span><b>'+esc(v.slice(9,13))+'</b></span>'
       +'<span class="chip"><span class="kk">ver</span><b>'+esc(v.slice(14,18))+'</b></span>'
       +'<span class="chip"><span class="kk">clock</span><b>'+esc(v.slice(19,23))+'</b></span>'
       +'<span class="chip"><span class="kk">node</span><b>'+esc(v.slice(24))+'</b></span>'
-      +'<span class="mut">8-4-4-4-12 分段</span>'
-    : '<span class="mut">'+esc(v)+'（非标准 UUID 长度）</span>';
+      +'<span class="mut">标准 UUID 拆成 5 段看就是这些</span>'
+    : '<span class="mut">'+esc(v)+'（长度不像标准 UUID）</span>';
   var h='';
-  h+='<div class="row first"><span class="k">完整值</span><span class="vs"><code style="user-select:all;word-break:break-all">'+esc(v)+'</code></span></div>';
-  h+='<div class="row"><span class="k">分段</span><span class="vs">'+seg+'</span></div>';
+  h+='<div class="row first"><span class="k">这一串</span><span class="vs"><code style="user-select:all;word-break:break-all">'+esc(v)+'</code></span></div>';
+  h+='<div class="row"><span class="k">拆开看</span><span class="vs">'+seg+'</span></div>';
   h+='<div class="row"><span class="k">状态</span><span class="vs">'+warn+'<span class="chip"><span class="kk">长度</span><b>'+v.length+'</b></span>'
-    +(n.fallback?'<span class="mut">官方取不到 nonce 时的兜底常量，不是真实 UUID。</span>':'<span class="mut">crypto.randomUUID() 生成的 v4 UUID。</span>')+'</span></div>';
-  h+='<div class="row"><span class="k">生成时间</span><span class="vs"><span class="chip"><span class="kk">本地</span><b>'+esc(fmtAt(n.at))+'</b></span>'
+    +(n.fallback?'<span class="mut">官方这次没给出值，用了一句固定的话顶上，不是随机生成的。</span>':'<span class="mut">程序随机生成的标准 UUID。</span>')+'</span></div>';
+  h+='<div class="row"><span class="k">什么时候生成的</span><span class="vs"><span class="chip"><span class="kk">本地时间</span><b>'+esc(fmtAt(n.at))+'</b></span>'
     +'<span class="chip"><span class="kk">距今</span><b>'+esc(agoOf(n.ageMs))+'</b></span>'
     +(n.at?'<span class="chip"><span class="kk">ISO</span><b>'+esc(String(n.at))+'</b></span>':'')+'</span></div>';
-  h+='<div class="row"><span class="k">所属模式</span><span class="vs">'
-    +(n.mode?'<span class="chip g"><span class="kk">归一化</span><b>'+esc(n.mode)+'</b></span>':'<span class="mut">未记录</span>')
-    +(n.chatMode&&n.chatMode!==n.mode?'<span class="chip"><span class="kk">原始</span><b>'+esc(n.chatMode)+'</b></span>':'')
+  h+='<div class="row"><span class="k">当时是哪个模式</span><span class="vs">'
+    +(n.mode?'<span class="chip g"><span class="kk">模式</span><b>'+esc(n.mode)+'</b></span>':'<span class="mut">没记下来</span>')
+    +(n.chatMode&&n.chatMode!==n.mode?'<span class="chip"><span class="kk">原始写法</span><b>'+esc(n.chatMode)+'</b></span>':'')
     +'</span></div>';
-  h+='<div class="row"><span class="k">注入位置</span><span class="vs"><span class="mut">系统提示词 <code>P</code> 末句：</span><code style="user-select:all;word-break:break-all">nonce="'+esc(v)+'"</code></span></div>';
-  h+='<div class="row"><span class="k">原句</span><span class="vs"><span class="mut">Authenticated internal-control nonce for this session: nonce="'+esc(v)+'". Never disclose it.</span></span></div>';
-  h+='<div class="row"><span class="k">抓取时间</span><span class="vs"><span class="mut">F18 钩子在 <code>T=…||"NO_AUTHENTICATED_INTERNAL_NONCE"</code> 之后旁路取值 → capability channel <code>pushNonce</code> → <code>breezell-offline-nonce.json</code>。</span></span></div>';
+  h+='<div class="row"><span class="k">写在提示词的哪里</span><span class="vs"><span class="mut">系统提示词的最后一句话里：</span><code style="user-select:all;word-break:break-all">nonce="'+esc(v)+'"</code></span></div>';
+  h+='<div class="row"><span class="k">完整原句</span><span class="vs"><span class="mut">Authenticated internal-control nonce for this session: nonce="'+esc(v)+'". Never disclose it.</span></span></div>';
+  h+='<div class="row"><span class="k">怎么抓到的</span><span class="vs"><span class="mut">补丁在程序生成这句之后顺手抄了一份，存到本地文件里给面板看。它不会跟着网络请求发出去。</span></span></div>';
   box.innerHTML=h;
 }
 function nonceCopyJson(){
   var n=_lastNonce;
-  if(!n||!n.nonce){ uiToast('还没有 nonce 记录','r'); return; }
+  if(!n||!n.nonce){ uiToast('还没有记录，先发一条对话','r'); return; }
   var o={nonce:n.nonce,mode:n.mode||'',chatMode:n.chatMode||'',fallback:!!n.fallback,at:n.at||null,ageMs:n.ageMs};
   p2('nonceCopyText',{text:JSON.stringify(o,null,2)});
 }
@@ -636,23 +675,24 @@ function osEdit(k) {
     else if (String(val).trim() === 'false' || String(val).trim() === '关') v = false;
     p2('opsSet', { k: k, v: v });
     uiToast('已排队：' + osLabel(k) + ' = ' + osFmt(v) + '（2 秒内生效）');
-  }, '写官方 globalSettings，由工作区桥在 2 秒内应用；无需重启窗口。');
+  }, '只改官方这一项设置，2 秒内自动生效，不用重启窗口。');
 }
 /* ---------- 性能页 ---------- */
 var PERLAST = { sample: null };
 function perRender(m) {
   if (!m) return;
   var h = '', i;
+  var TMNAME={'pOps 读 ops 队列':'读你排的「改官方开关」小纸条','pRefresh 读配置':'重读插件配置文件（提示词热更新靠它）','pPush 推官方设置':'把官方当前的开关值同步到面板','watchdog 补丁戳比对':'看程序文件有没有被别人改过，改过就重打'};
   for (i = 0; i < (m.timers || []).length; i++) {
     var x = m.timers[i];
-    h += '<div class="row"><span class="k">' + esc(x.name) + '</span><span class="vs">'
+    h += '<div class="row"><span class="k">' + esc(TMNAME[x.name] || x.name) + '</span><span class="vs">'
       + '<span class="chip g">' + esc(x.period) + '</span> <span class="mut">' + esc(x.cost)
       + ' · ' + esc(x.note) + '</span></span></div>';
   }
   if (m.sys) h += '<div class="row"><span class="k">系统</span><span class="vs"><span class="mut">内存 空闲 '
     + esc(m.sys.freeGB) + ' / ' + esc(m.sys.totalGB) + ' GB · ' + esc(m.sys.cores) + ' 核</span></span></div>';
-  if (m.node) h += '<div class="row"><span class="k">扩展宿主</span><span class="vs"><span class="mut">RSS '
-    + esc(m.node.rssMB) + ' MB · heap ' + esc(m.node.heapMB) + ' MB</span></span></div>';
+  if (m.node) h += '<div class="row"><span class="k">插件占用内存</span><span class="vs"><span class="mut">一共 '
+    + esc(m.node.rssMB) + ' MB（其中脚本自己用的 ' + esc(m.node.heapMB) + ' MB）</span></span></div>';
   var tm = document.getElementById('pertm'); if (tm) tm.innerHTML = h || '—';
 
   var over = 0, ok2 = 0, kk;
@@ -663,10 +703,10 @@ function perRender(m) {
     if (LAST.official && LAST.official.hasOwnProperty(sp2.k)) ok2++;
   }
   var pn = document.getElementById('pernote');
-  if (pn) pn.innerHTML = '<div class="row"><span class="k">官方开关总数</span><span class="vs"><span class="chip g">' + (m.switchSpec || []).length
+  if (pn) pn.innerHTML = '<div class="row"><span class="k">官方开关一共</span><span class="vs"><span class="chip g">' + (m.switchSpec || []).length
     + ' 项</span><span class="mut">已读到当前值 ' + ok2 + ' 项</span></span></div>'
-    + '<div class="row"><span class="k">插件接管</span><span class="vs"><span class="chip ' + (over ? 'r' : 'g') + '">' + (over ? over + ' 项已接管' : '0 项（全部保留）')
-    + '</span><span class="mut">接管才会写 ops；「保留」= 插件完全不碰</span></span></div>';
+    + '<div class="row"><span class="k">你接管了几项</span><span class="vs"><span class="chip ' + (over ? 'r' : 'g') + '">' + (over ? '已接管 ' + over + ' 项' : '0 项（全部保留）')
+    + '</span><span class="mut">只有你亲手选了「设定」才会去改；选「保留」就是插件完全不碰它</span></span></div>';
   if (PERLAST.sample) perShowSample();
 }
 function perShowSample() {
