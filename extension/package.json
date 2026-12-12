@@ -1,8 +1,8 @@
 {
   "name": "breezell-offline",
   "displayName": "Breezell Offline",
-  "description": "Breezell 离线解锁（1.4.752 版）：全内置模式默认解锁 + 写保护适配 + 官方设置/配置管理",
-  "version": "3.5.3",
+  "description": "Breezell 原生插件（Box 空间）：完整离线补丁控制台 / 1.4.752 / 全内置模式解锁 / 记忆 / 官方开关",
+  "version": "3.6.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -12,12 +12,12 @@
     "Other"
   ],
   "extensionKind": [
-    "ui"
+    "ui",
+    "workspace"
   ],
   "main": "./src/extension.js",
   "activationEvents": [
-    "onStartupFinished",
-    "onView:breezellOffline.view"
+    "onStartupFinished"
   ],
   "contributes": {
     "commands": [
@@ -72,11 +72,6 @@
         "category": "Breezell Offline"
       },
       {
-        "command": "breezellOffline.openPanelArea",
-        "title": "Open in Panel Area / Ctrl+J (打开到面板区)",
-        "category": "Breezell Offline"
-      },
-      {
         "command": "breezellOffline.setSystemPrompt",
         "title": "Set System Prompt Override (修改内置提示词)",
         "category": "Breezell Offline"
@@ -120,6 +115,21 @@
         "category": "Breezell Offline",
         "title": "Import Config Bundle (导入配置整包)",
         "command": "breezellOffline.importBundle"
+      },
+      {
+        "command": "offline.console",
+        "title": "离线补丁：打开控制台（Box 空间）",
+        "category": "Breezell Offline"
+      },
+      {
+        "command": "offline.apply",
+        "title": "离线补丁：重新打补丁",
+        "category": "Breezell Offline"
+      },
+      {
+        "command": "offline.status",
+        "title": "离线补丁：刷新状态",
+        "category": "Breezell Offline"
       }
     ],
     "configuration": {
@@ -164,24 +174,38 @@
         }
       }
     },
-    "viewsContainers": {
-      "panel": [
-        {
-          "id": "breezellOffline",
-          "title": "Breezell 离线补丁",
-          "icon": "assets/icon.png"
-        }
-      ]
-    },
-    "views": {
-      "breezellOffline": [
-        {
-          "type": "webview",
-          "id": "breezellOffline.view",
-          "name": "控制台",
-          "contextualTitle": "Breezell 离线补丁"
-        }
-      ]
+    "breezell": {
+      "ui": {
+        "spaces": [
+          {
+            "id": "offline",
+            "title": "离线补丁控制台",
+            "subtitle": "补丁 · 记忆 · 提示词 · 官方开关",
+            "icon": "shield",
+            "pages": [
+              {
+                "id": "console",
+                "title": "控制台",
+                "description": "完整离线补丁面板：提示词 / 配置 / 模型 / 官方开关 / 会话 / 性能 / 设置 / 日志，全部在 Box 空间内，不打开 VS Code 编辑器页。",
+                "frame": {
+                  "entry": "pages/console.html"
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
+  },
+  "breezell": {
+    "apiVersion": 1,
+    "permissions": [
+      "ui.contribute"
+    ],
+    "optionalPermissions": [],
+    "source": "open",
+    "breezellVersions": [
+      ">=1.4.692"
+    ]
   }
 }

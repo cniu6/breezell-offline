@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-12T07:31:12.625Z",
-  "version": "3.5.3",
+  "updatedAt": "2026-12-12T09:40:53.243Z",
+  "version": "3.6.1",
   "files": [
     "Content_Types_.xml",
     "docs/ANALYSIS.md",
@@ -13,6 +13,9 @@
     "extension/assets/models-catalog.default.json",
     "extension/assets/prompts-baseline.json",
     "extension/package.json",
+    "extension/pages/app.js",
+    "extension/pages/console.html",
+    "extension/pages/style.css",
     "extension/readme.md",
     "extension/src/appPatcher.js",
     "extension/src/browser.js",
@@ -24,6 +27,6 @@
     "extension/src/profiles.js",
     "extension/src/targets.js",
     "extension/tools/rollback.js",
-    "release/breezell-offline-3.5.3.vsix"
+    "release/breezell-offline-3.6.1.vsix"
   ]
 }

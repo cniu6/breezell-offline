@@ -3,7 +3,22 @@
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
-> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.5.3）**。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.1）**。
+
+## 3.6.1 — 2026-12-12
+- **按用户要求把"完整面板"彻底迁进自己写的 Box 空间 frame，不再依赖官方原生 blocks 内容**：Box 空间 `offline` 只保留 1 个页面 `{id:"console",frame:{entry:"pages/console.html"}}`，就是完整自写控制台（10 页签：概览/浏览器/提示词/配置/模型/官方开关/会话/性能/设置/日志）；删掉原 overview 原生 blocks 页。打开插件即默认进入这个自写 frame。
+- **清除所有散落入海口**：`package.json` 删 `contributes.viewsContainers` / `contributes.views`（侧栏）、`activationEvents` 去掉 `onView:breezellOffline.view`、`commands` 删 `breezellOffline.openPanelArea`（Ctrl+J 面板区）；`extension.js` 删 `openPanel()`（VS Code 页签 webview）/ `registerViewProvider()`（Ctrl+J）/ `createStatusBarItem`（下方状态栏入口）/ 面板里的"移到面板区"按钮，删 `panel`/`viewHost` 变量与全部 `panel.webview.postMessage`，统一走 `spacePost()` 广播到 Box surface。**Box 空间是唯一入口。**
+- `pages/app.js` 补官方 surface 就绪握手：收到 `breezell.surface.context` 后回 `{__breezellSurfaceReady:true}`（只报 ready、不报 height，space 页面高度由内容区撑满，避免设 0 变空白）。
+- 验证：harness 34/34 PASS（含单 frame 页 / 无原生 blocks / 无 views / 无状态栏 / 无 webview 残留 / app.js surface 握手 / 版本三处一致）；装机 `local.breezell-offline-3.6.1`（19 文件 733,336 B）。
+- 产物：breezell-offline-3.6.1.vsix 244,743 B / 21 entries / sha256 `7ee5441ed993f8ed95eec134de9a7f80ab4fd5be3d8164d2e034e15c69b380b8`。
+
+## 3.6.0 — 2026-12-12
+- **改成 Breezell 原生插件（Box 空间内显示），彻底不再跳 VS Code 编辑器页**。勘明官方机制：`contributes.breezell.launcher.command` 点击后必然 `setBoxModeActive(!1)` 退出 Box 去编辑器（这正是用户此前抱怨的"点开到 VS Code 页"根因，也是 purge 插件的行为）；真正在 Box 内显示的是 `contributes.breezell.ui.spaces`（需 Breezell > 1.4.691、`ui.contribute` 权限）。
+- `package.json`：version 3.6.0，`extensionKind:["ui","workspace"]`，新增根级 `breezell:{apiVersion:1,permissions:["ui.contribute"],source:"open",breezellVersions:[">=1.4.692"]}`；`contributes.breezell.ui.spaces=[{id:"offline",title:"离线补丁控制台",pages:[overview 原生 blocks, console frame}]}`；**去掉 launcher**（空间自动出现在 Box 侧栏切换器）；命令 20→23（新增 `offline.console` / `offline.apply` / `offline.status`）。标题不能含 "Breezell" 字样（官方拒绝插件占用其品牌名），故命名为"离线补丁控制台"。
+- `extension.js`：新增 `spaceHosts` / `spacePost()` / `setBreezellSpaceState()` / `registerBreezellSpaces()`（`vscode.breezell.ui.onDidOpenSurface` 过滤 `^space:offline/`，包装双向消息与关闭回调）；所有 push* 双发到 Box surface；`offline.console` 命令若检测到 `breezell.ui` 可用就只提示"请在 Box 空间切换器选择离线补丁控制台"并 return，**绝不再 openPanel**。旧 webview 宿主保留作兼容。
+- 新增 `pages/{console.html,app.js,style.css}`：从 3.5.0 window 资源复用，frame 内用 `acquireVsCodeApi()` 双向通信；frame CSP 官方已含 `'unsafe-inline'`，内联 onclick 可跑，无需改宿主 CSP。
+- 验证：harness 28/28 PASS；装机 local.breezell-offline-3.6.0（19 文件 739,125 B）；真机启动后日志 `Breezell ui.spaces surface listener registered` + 多次 `space surface closed: space:offline/console`；截图确认"离线补丁控制台"出现在 Box 空间切换器列表中 —— **不碰 VS Code 编辑器页**。
+- 产物：breezell-offline-3.6.0.vsix 245,766 B / 21 entries / sha256 `605280420113647cb8652f0779e79aa330bc0a6577c660f31d52418132141744`。
 
 ## 3.5.3 — 2026-12-12
 - 官方热更新 **1.4.752**（sha256 `dc3813f3a03be089b9a545f495d02e77608ac5a0d9a1c5ab324ecd259675aaed`，38,805,874 B，base 1.4.7）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.752"`；补丁定义 50 条。

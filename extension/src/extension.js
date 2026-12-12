@@ -790,12 +790,64 @@ function cloudMeta() {
   };
 }
 
-/* ===== 面板：两处宿主共用同一套 UI / 消息处理 =====
- * 1) 编辑器页签宿主：createWebviewPanel
- * 2) Ctrl+J 面板区宿主：registerWebviewViewProvider + package.json contributes.views.panel
+/* ===== 面板：Box 空间 frame 宿主（唯一入口，3.6.1 起）=====
+ * 完整面板迁入 pages/console.html，通过 vscode.breezell.ui.onDidOpenSurface 挂载。
  */
-var panel = null;      /* 编辑器页签宿主 */
-var viewHost = null;   /* 面板区（Ctrl+J）宿主 */
+var spaceHosts = {};   /* Box 空间 frame 宿主：surfaceId -> host */
+var _spaceStateSig = "";
+function spacePost(msg) {
+  for (var k in spaceHosts) { try { spaceHosts[k].postMessage(msg); } catch (e) {} }
+}
+function setBreezellSpaceState(st) {
+  var api = vscode.breezell && vscode.breezell.ui;
+  if (!api || !api.setState) return;
+  var rows = (st && st.rows) || [];
+  var okRows = rows.filter(function (r) { return r.ok; }).length;
+  var pct = rows.length ? Math.round(okRows * 100 / rows.length) : 0;
+  var values = {
+    news: "breezell-offline v" + (st && st.version || "") + " · 适配 " + (st && st.supported || "") + " · " + ((st && st.allOk) ? "补丁全绿" : "存在未生效项"),
+    status: [{label:"补丁根",value:okRows+" / "+rows.length},{label:"目标版本",value:(st && st.supported)||""},{label:"状态",value:(st && st.allOk)?"全部生效":"需检查"}].concat(rows.slice(0,6).map(function(r){return {label:r.label||r.root||"",value:r.breezell||""}})),
+    quota: [{label:"已生效补丁根",percent:pct,detail:"共 "+rows.length+" 个根"}]
+  };
+  var sig = JSON.stringify(values);
+  if (sig === _spaceStateSig) return;
+  _spaceStateSig = sig;
+  try { Promise.resolve(api.setState("offline", values)).catch(function(){}); } catch (e) {}
+}
+function registerBreezellSpaces(context) {
+  var api = vscode.breezell && vscode.breezell.ui;
+  if (!api || !api.onDidOpenSurface) { flog("Breezell ui.spaces API unavailable (need >1.4.691)"); return; }
+  context.subscriptions.push(api.onDidOpenSurface(function (ev) {
+    var id = String((ev && ev.surfaceId) || "");
+    if (id.indexOf("space:offline/") !== 0) return;
+    var host = {
+      postMessage: function (m) { try { return ev.postMessage(m); } catch (e) { return false; } },
+      onDidReceiveMessage: function (cb) { try { return ev.onDidReceiveMessage(cb); } catch (e) {} },
+      onDidClose: function (cb) { try { return ev.onDidClose(cb); } catch (e) {} }
+    };
+    spaceHosts[id] = host;
+    if (host.onDidReceiveMessage) host.onDidReceiveMessage(handlePanelMsg);
+    if (host.onDidClose) host.onDidClose(function () { delete spaceHosts[id]; flog("space surface closed: " + id); });
+    setTimeout(function () {
+      var msg;
+      try { msg = buildState(true); } catch (e) { flog("space buildState failed: " + String(e && e.message)); return; }
+      try { host.postMessage(msg); } catch (e) {}
+      try { setBreezellSpaceState(msg); } catch (e) {}
+    }, 40);
+  }));
+  flog("Breezell ui.spaces surface listener registered");
+}
+function openConsoleCommand(context) {
+  var api = vscode.breezell && vscode.breezell.ui;
+  if (api && api.setState) {
+    /* 新插件系统：space 自动出现在 Box 空间切换器，绝不打开 VS Code webview */
+    try { vscode.window.showInformationMessage("请在 Box 顶部空间切换器选择「离线补丁控制台」进入完整面板。"); } catch (e) {}
+    return;
+  }
+  /* 3.6.1 起不再开 VS Code webview：Box 空间是唯一入口 */
+  flog("ui.spaces unavailable; no webview fallback (removed in 3.6.1)");
+  return;
+}
 
 var _stateCache = { at: 0, val: null };
 function buildState(force) {
@@ -862,16 +914,16 @@ function pushNonce(force) {
   if (!force && sig === _nonceSig) return;
   _nonceSig = sig;
   var msg = { cmd: "nonce", nonce: n };
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
 }
 
 /* 模型表按需加载：只有面板里展开「模型与倍率」时才推 385 条 */
 function pushModels() {
   var mc = readModels();
   var msg = { cmd: "models", count: mc.count, source: mc.source, models: mc.models };
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
 }
 
 /* 从当前运行时里重新抽取官方模型目录（官方热更新后点一下就能刷新） */
@@ -922,11 +974,12 @@ function rotateLog() {
 
 function pushPanel(force) {
   /* 没有打开的视图就什么都不算：buildState 要遍历所有根，空转一次就是几百毫秒 */
-  if (!force && !panel && !viewHost) return;
+
   var msg;
   try { msg = buildState(!!force); } catch (e) { flog("buildState failed: " + String(e && e.message)); return; }
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
+  try { setBreezellSpaceState(msg); } catch (e) {}
   try { pushNonce(false); } catch (e) {}
 }
 
@@ -934,8 +987,8 @@ function pushPanel(force) {
 function pushCloud(extra) {
   var msg = { cmd: "cloud", meta: cloudMeta(), data: CLOUD_CACHE.val || null };
   if (extra) msg.stage = extra;
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
 }
 
 function pushHot(extra) {
@@ -950,8 +1003,8 @@ function pushHot(extra) {
     busy: _hotInstalling
   } };
   if (extra) msg.stage = extra;
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
 }
 
 function reloadWin() { vscode.commands.executeCommand("workbench.action.reloadWindow"); }
@@ -1028,12 +1081,7 @@ function handlePanelMsg(m) {
     }
     if (m.cmd === "apply") { runPatch(false); return pushPanel(); }
     if (m.cmd === "restore") { runRestore(); return pushPanel(); }
-    if (m.cmd === "movePanel") {
-      try { if (panel) { panel.dispose(); panel = null; } } catch (e) {}
-      try { vscode.commands.executeCommand("workbench.action.focusPanel"); } catch (e) {}
-      setTimeout(function () { try { vscode.commands.executeCommand("breezellOffline.view.focus"); } catch (e) {} }, 150);
-      return;
-    }
+    if (m.cmd === "movePanel") { try { vscode.window.showInformationMessage("完整面板已在 Box 空间「离线补丁控制台」中，无其他入口。"); } catch (e) {} return; }
     if (m.cmd === "openCfg") { vscode.env.openExternal(vscode.Uri.file(CFG_FILE)); return; }
     if (m.cmd === "openLog") { vscode.env.openExternal(vscode.Uri.file(LOG_FILE)); return; }
     if (m.cmd === "openReport") { return runReport(); }
@@ -1114,8 +1162,7 @@ function handlePanelMsg(m) {
     if (m.cmd === "openMemAnalysis") { vscode.commands.executeCommand("workbench.action.breezell.openMemoryAnalysis"); return; }
     if (m.cmd === "memTrashList") {
       var tl = MEM.trashList(50);
-      try { if (panel) panel.webview.postMessage({ cmd: "trash", items: tl }); } catch (e) {}
-      try { if (viewHost) viewHost.webview.postMessage({ cmd: "trash", items: tl }); } catch (e) {}
+      spacePost({ cmd: "trash", items: tl });
       return { items: tl };
     }
     if (m.cmd === "memProvRefresh") {
@@ -1200,8 +1247,7 @@ function handlePanelMsg(m) {
     if (m.cmd === "bundleImport") { return profBundleImport(); }
     /* ---- 2.6.0 设置快照（面板要能直接改那 9 个键，不用去 settings.json） ---- */
     if (m.cmd === "settingsGet") {
-      if (panel) try { panel.webview.postMessage({ cmd: "settings", settings: readSettings() }); } catch (e) {}
-      if (viewHost) try { viewHost.webview.postMessage({ cmd: "settings", settings: readSettings() }); } catch (e) {}
+      spacePost({ cmd: "settings", settings: readSettings() });
       return;
     }
     if (m.cmd === "settingsSet") {
@@ -1247,8 +1293,7 @@ function handlePanelMsg(m) {
     if (m.cmd === "perfSample") {
       return perfSample().then(function (v) {
         var msg = { cmd: "perf", sample: v };
-        if (panel) try { panel.webview.postMessage(msg); } catch (e) {}
-        if (viewHost) try { viewHost.webview.postMessage(msg); } catch (e) {}
+        spacePost(msg);
         flog("perf sample: procs=" + (v.rows || []).length + " totalMB=" + (v.totalMB || 0));
       });
     }
@@ -1517,44 +1562,14 @@ function cpSpawnDetached(file, args, cwd) {
 
 /* 两个宿主都没了 -> 清掉本进程缓存的浏览器状态，避免关了面板还挂着旧标签数据 */
 function maybeIdle(why) {
-  if (panel || viewHost) return;
+
+  for (var _k in spaceHosts) return;
   BROWSER_STATE = null;
   _brLastAct = ""; _brLastActAt = 0; _brLast = 0;
   flog("panel hosts all closed (" + why + "), browser cache cleared");
 }
 
-/* 编辑器页签宿主 */
-function openPanel(context) {
-  if (panel) { panel.reveal(); return; }
-  try {
-    panel = vscode.window.createWebviewPanel("breezellOfflinePanel", "Breezell 离线补丁 · 控制台",
-      vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true });
-  } catch (e) { flog("createWebviewPanel failed: " + String(e && e.message)); return; }
-  panel.webview.html = panelHtml();
-  panel.onDidDispose(function () { panel = null; flog("panel closed"); maybeIdle("tab"); }, null, (context && context.subscriptions) || []);
-  panel.webview.onDidReceiveMessage(handlePanelMsg, null, (context && context.subscriptions) || []);
-  pushPanel();
-}
-
-/* Ctrl+J 面板区宿主（panel 视图容器内的 webview 视图） */
-function registerViewProvider(context) {
-  try {
-    if (!vscode.window.registerWebviewViewProvider) return;
-    var provider = {
-      resolveWebviewView: function (view) {
-        viewHost = view;
-        try { view.webview.options = { enableScripts: true }; } catch (e) {}
-        view.webview.html = panelHtml();
-        view.webview.onDidReceiveMessage(handlePanelMsg);
-        view.onDidDispose(function () { viewHost = null; flog("panel view disposed"); maybeIdle("view"); }, null, context.subscriptions);
-        flog("panel view resolved (Ctrl+J)");
-        setTimeout(pushPanel, 60);
-      }
-    };
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider("breezellOffline.view", provider, { webviewOptions: { retainContextWhenHidden: true } }));
-    flog("panel view provider registered");
-  } catch (e) { flog("registerWebviewViewProvider failed: " + String(e && e.message)); }
-}
+/* 3.6.1: webview 页签 / Ctrl+J 面板区宿主已移除，Box 空间是唯一入口 */
 
 function panelHtml() {
   return `<!DOCTYPE html>
@@ -1717,7 +1732,6 @@ background:var(--vscode-editorWidget-background);box-shadow:0 8px 22px rgba(0,0,
   <span class="badge b" id="allok">检查中</span>
   <span class="sp"></span>
   <button class="gh" onclick="p('reload')">刷新</button>
-  <button class="gh" onclick="p('movePanel')">移到面板区</button>
 </div>
 
 <nav class="tabs" id="tabs">
@@ -3293,7 +3307,7 @@ function runSetSystemPrompt() {
       val ? ("已保存：" + val.length + " 字符覆盖") : "已清空覆盖（恢复官方原文）",
       "打开控制台", "重载窗口"
     ).then(function (p) {
-      if (p === "打开控制台") openPanel({ subscriptions: [] });
+      if (p === "打开控制台") openConsoleCommand(context);
       if (p === "重载窗口") reloadWin();
     });
   });
@@ -3346,8 +3360,8 @@ var _brLast = 0;
 
 function pushBrowser(force) {
   var msg = { cmd: "browser", browser: BROWSER_STATE || null };
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
   return BROWSER_STATE;
 }
 
@@ -3753,8 +3767,8 @@ function memIngestToolResults(limit) {
 /* ---------- 2.3.0 配置管理 ---------- */
 function pushProfiles() {
   var msg = { cmd: "profiles", profiles: { active: PROF.active(), items: PROF.list(), dir: PROF.DIR } };
-  try { if (panel) panel.webview.postMessage(msg); } catch (e) {}
-  try { if (viewHost) viewHost.webview.postMessage(msg); } catch (e) {}
+  spacePost(msg);
+  try { spacePost(msg); } catch (e) {}
 }
 
 /* 把面板送上来的内容写成一个配置（不动当前生效 config）
@@ -4087,23 +4101,22 @@ function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.report", function () { runReport(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.toggleViking", function () { runToggleViking(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openLogDir", function () { runOpenLogDir(); }));
-  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openPanel", function () { openPanel(context); }));
-  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openPanelArea", function () {
-    try { vscode.commands.executeCommand("workbench.action.focusPanel"); } catch (e) {}
-    setTimeout(function () { try { vscode.commands.executeCommand("breezellOffline.view.focus"); } catch (e) {} }, 150);
-  }));
-  registerViewProvider(context);
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openPanel", function () { return openConsoleCommand(context); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.console", function () { return openConsoleCommand(context); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.apply", function () { runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.status", function () { runStatus(); }));
+  registerBreezellSpaces(context);
+  /* 3.6.1: 不再注册 Ctrl+J 面板区宿主（入口只在 Box 空间） */
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.cloud", function () {
-    openPanel(context);
-    setTimeout(function () { handlePanelMsg({ cmd: "cloud", data: { force: true } }); }, 400);
+    if (!spacePost({ cmd: "cloud", data: { force: true } })) openConsoleCommand(context);
   }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.setSystemPrompt", function () { runSetSystemPrompt(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openDevTools", function () { return runOpenDevTools(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openBrowserBar", function () { return runBrowser("open"); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.browserState", function () { return brSync(false); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.profiles", function () {
-    openPanel(context);
-    setTimeout(function () { try { if (panel) panel.webview.postMessage({ cmd: "goto", tab: "pf" }); } catch (e) {} pushProfiles(); }, 300);
+    if (!spacePost({ cmd: "profiles" })) openConsoleCommand(context);
+    setTimeout(function () { spacePost({ cmd: "goto", tab: "pf" }); pushProfiles(); }, 300);
   }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.exportBundle", function () { return profBundleExport(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.importBundle", function () { return profBundleImport(); }));
@@ -4112,22 +4125,14 @@ function activate(context) {
     vscode.env.openExternal(vscode.Uri.file(CFG_FILE));
   }));
 
-  /* 状态栏：一键查看状态 */
-  try {
-    var sb = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
-    sb.text = "$(shield) 离线补丁";
-    sb.tooltip = "breezell-offline v" + P.VERSION + " — 点击打开控制台（也可在 Ctrl+J 面板区查看：Breezell 离线补丁 视图）";
-    sb.command = "breezellOffline.openPanel";
-    sb.show();
-    context.subscriptions.push(sb);
-  } catch (e) {}
+  /* 3.6.1: 去掉状态栏 / 面板区入口，Box 空间是唯一入口 */
 
   /* \u9996\u6b21\u6fc0\u6d3b\u63d0\u793a\u4e00\u6b21\uff1a\u8865\u4e01\u5199\u5728\u78c1\u76d8\u4e0a\uff0c\u5378\u8f7d/\u7981\u7528\u4e0d\u4f1a\u81ea\u52a8\u8fd8\u539f */
   try {
     const KEY = "breezellOffline.noticeShown";
     if (!context.globalState.get(KEY)) {
       context.globalState.update(KEY, true);
-      vscode.window.showWarningMessage("\u8865\u4e01\u5df2\u76f4\u63a5\u5199\u5165 Breezell \u7684\u7a0b\u5e8f\u6587\u4ef6\u3002\u5378\u8f7d\u6216\u7981\u7528\u672c\u6269\u5c55\u4e0d\u4f1a\u81ea\u52a8\u8fd8\u539f\uff0c\u9700\u8981\u8fd8\u539f\u8bf7\u7528\u547d\u4ee4\u9762\u677f\u91cc\u7684 Restore Backup\u3002", "\u6253\u5f00\u63a7\u5236\u53f0", "\u77e5\u9053\u4e86").then(function (p) { if (p) { try { vscode.commands.executeCommand("breezellOffline.openPanel"); } catch (e) {} } });
+      vscode.window.showWarningMessage("\u8865\u4e01\u5df2\u76f4\u63a5\u5199\u5165 Breezell \u7684\u7a0b\u5e8f\u6587\u4ef6\u3002\u5378\u8f7d\u6216\u7981\u7528\u672c\u6269\u5c55\u4e0d\u4f1a\u81ea\u52a8\u8fd8\u539f\u3002\u5b8c\u6574\u9762\u677f\u5728 Box \u9876\u90e8\u7a7a\u95f4\u5207\u6362\u5668\u300c\u79bb\u7ebf\u8865\u4e01\u63a7\u5236\u53f0\u300d\u3002", "\u77e5\u9053\u4e86");
     }
   } catch (e) {}
 
