@@ -183,7 +183,7 @@ function render(m){
   } catch(e) {}
   try {
     var cb=document.getElementById('cb'), cc=m.compat||{};
-    if(cb){ if(cc.shared){ cb.style.display='block'; cb.innerHTML='<b>拼提示词的那段程序，被另一个插件也占用了</b> · 检测到有别的破甲 / 净化类插件也在同一批程序文件里动过手，两边改动会叠在一起。牵扯到的目录（看不懂可以跳过）：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code>。<br>会有什么影响：①两边的改动会一层层叠上去，你写的系统提示词可能被对方再加工或过滤；②文件校验以最后写入的那一方为准，先打上的那边会显示「对不上」；③稳妥的顺序是：先跑这个插件的补丁，再重启确认。'; } else { cb.style.display='none'; cb.innerHTML=''; } }
+  if(cb){ var ow=(cc.owners||[]); if(cc.shared||ow.length){ cb.style.display='block'; var ownHtml=ow.length?ow.map(function(o){ return '<div style="margin:2px 0 0 2px">• <b>'+esc(o.name||o.id)+'</b> <span style="opacity:.75">v'+esc(o.ver||'?')+' · 插件 id '+esc(o.id)+'</span> <span style="opacity:.6">（在 '+esc(o.file||'')+' 里留了 '+esc(o.mark||'')+' 标记）</span></div>'; }).join(''):''; cb.innerHTML='<b>和别的插件撞车了</b> · 有插件也在改同一批程序文件'+(ow.length?'，就是下面这几个':'')+'，两边的改动会一层层叠上去。' +(ow.length?'<div style="margin:6px 0 0 0">'+ownHtml+'</div>':'') +'<div style="margin-top:6px">会有什么影响：①改动会叠加，你写的提示词可能被对方再加工或过滤；②文件校验只看最后写的那一方，先打上的会显示「对不上」；③稳妥做法：先跑这个插件的补丁，再重启确认。</div>' +(ow.length?'':'<div style="margin-top:4px">牵扯到的目录：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code></div>'); } else { cb.style.display='none'; cb.innerHTML=''; } }
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
@@ -689,6 +689,11 @@ function perRender(m) {
       + '<span class="chip g">' + esc(x.period) + '</span> <span class="mut">' + esc(x.cost)
       + ' · ' + esc(x.note) + '</span></span></div>';
   }
+  h += '<div class="row"><span class="k">断网重试保护</span><span class="vs"><span class="chip g">已开启</span>'
+    + '<span class="mut">同一个网址连续失败后会自动往后等：5 秒 → 10 秒 → … 最长 10 分钟。等待期间一个请求都不发，所以断网了也不会疯狂重试</span></span></div>';
+  h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 在线状态 30 秒 · 应用市场 6 小时 · 插件自检和热更新 已关</span></span></div>';
+  h += '<div class="row"><span class="k">必须联网才能用的</span><span class="vs"><span class="chip g">没有了</span>'
+    + '<span class="mut">模型目录、倍率、会话记录都在本地内置；公告、云同步、价格刷新在离线时直接跳过，不会卡住也不会报错</span></span></div>';
   if (m.sys) h += '<div class="row"><span class="k">系统</span><span class="vs"><span class="mut">内存 空闲 '
     + esc(m.sys.freeGB) + ' / ' + esc(m.sys.totalGB) + ' GB · ' + esc(m.sys.cores) + ' 核</span></span></div>';
   if (m.node) h += '<div class="row"><span class="k">插件占用内存</span><span class="vs"><span class="mut">一共 '

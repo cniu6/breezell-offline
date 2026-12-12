@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PackageManifest Version="3.6.2" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
+<PackageManifest Version="3.6.3" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="breezell-offline" Version="3.6.2" Publisher="local" />
+    <Identity Language="en-US" Id="breezell-offline" Version="3.6.3" Publisher="local" />
     <DisplayName>Breezell Offline (离线解锁 + 官方数据面板)</DisplayName>
     <Description xml:space="preserve">Breezell 原生插件（Box 空间 ui.spaces）：离线补丁 1.4.752 / 全模式解锁 / 记忆 / 官方开关；不在 VS Code 编辑器打开。</Description>
     <Tags>Breezell,offline,local model,openai compatible</Tags>

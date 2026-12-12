@@ -850,6 +850,63 @@ function openConsoleCommand(context) {
 }
 
 var _stateCache = { at: 0, val: null };
+
+/* ---- 撞车插件定位：谁在我们的目标文件里留了标记 ---- */
+var _ownCache = { at: 0, val: [] };
+function compatOwners() {
+  var now = Date.now();
+  if (_ownCache.val.length && (now - _ownCache.at) < 60000) return _ownCache.val;
+  var out = [];
+  try {
+    var all = (vscode.extensions && vscode.extensions.all) || [];
+    var cands = [], i, j;
+    for (i = 0; i < all.length; i++) {
+      var ex = all[i];
+      if (!ex || !ex.extensionPath) continue;
+      var id = String(ex.id || "");
+      if (id.indexOf("breezell-offline") >= 0) continue;
+      var pj = ex.packageJSON || {};
+      var nm = String(pj.displayName || pj.name || id);
+      if (/breezell/i.test(id + " " + nm) || /purge|破甲|净化/i.test(id + " " + nm)) {
+        cands.push({ id: id, name: nm, ver: String(pj.version || ""), dir: ex.extensionPath });
+      }
+    }
+    var files = 0;
+    for (i = 0; i < cands.length && files < 40; i++) {
+      var c = cands[i], dir = c.dir, list = [];
+      try { list = fs.readdirSync(dir).filter(function (f) { return /\.(js|cjs|mjs)$/.test(f); }); } catch (e) { list = []; }
+      var probes = [];
+      var subs = ["src", "dist", "out", "lib", "build"], _si, _k;
+      for (_si = 0; _si < subs.length; _si++) {
+        try {
+          var sub = fs.readdirSync(path.join(dir, subs[_si])).filter(function (f) { return /\.(js|cjs|mjs)$/.test(f); });
+          for (_k = 0; _k < sub.length && _k < 6; _k++) probes.push(path.join(dir, subs[_si], sub[_k]));
+        } catch (e2) {}
+      }
+      for (j = 0; j < probes.length && files < 40; j++) {
+        var f = probes[j], txt = "";
+        try {
+          if (fs.statSync(f).size > 4 * 1024 * 1024) continue;
+          txt = fs.readFileSync(f, "utf8");
+          files++;
+        } catch (e) { continue; }
+        var hit = "";
+        if (txt.indexOf("bzl-offline:hm-gate") >= 0) hit = "hm-gate";
+        else if (txt.indexOf("bzl-offline:gate3") >= 0) hit = "gate3";
+        else if (txt.indexOf("BreezellOffline.__hm") >= 0) hit = "__hm";
+        else if (/breezell-purge|bzl-purge/i.test(txt)) hit = "破甲/净化插件";
+        else if (/bzl-offline:|breezell-offline/i.test(txt)) hit = "同系补丁";
+        if (hit) {
+          out.push({ id: c.id, name: c.name, ver: c.ver, file: path.basename(f), mark: hit });
+          break;
+        }
+      }
+    }
+  } catch (e) { flog("compatOwners error: " + String(e && e.message)); }
+  _ownCache = { at: now, val: out };
+  return out;
+}
+
 function buildState(force) {
   var now = Date.now();
   if (!force && _stateCache.val && (now - _stateCache.at) < 3000) return _stateCache.val;
@@ -877,7 +934,7 @@ function buildState(force) {
   var logTail = "";
   try { logTail = readTail(LOG_FILE, 65536, 40); } catch (e) {}
   var mc = readModels();
-  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, guard: { blocked: PATCH_GUARD.blocked, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
+  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, guard: { blocked: PATCH_GUARD.blocked, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit, owners: (_cmpHit.length ? compatOwners() : []) }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
     modelsMeta: { count: mc.count, source: mc.source },
     hot: hotStatus(false), official: readOfficialSettings(), officialFile: SETTINGS_FILE, opsFile: OPS_FILE, switchSpec: SWITCH_SPEC, switchKinds: SWITCH_KINDS, switchPrefs: (readCfg().official || {}), cloud: cloudMeta(), perf: perfInfo(),
     nonce: readNonce(), nonceFile: NONCE_FILE,

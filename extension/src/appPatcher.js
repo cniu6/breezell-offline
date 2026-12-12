@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.2";
+const VERSION = "3.6.3";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.752";
 const MARK = "/*bzl-offline:v1*/";
@@ -320,7 +320,11 @@ const BRIDGE = '(function(s,mp){try{var g=globalThis,ch=null;try{ch=mp.getChanne
   + ',pPush:function(){try{var k=g.BreezellOffline.__ch;if(!k)return;var G=(s&&s.state&&s.state.globalSettings)||{};var out={};for(var i=0;i<g.BreezellOffline.KEYS.length;i++){var kk=g.BreezellOffline.KEYS[i];if(G[kk]!==void 0)out[kk]=G[kk]}k.call("pushSettings",[out]).catch(function(){})}catch(e){}}'
   + ',KEYS:["chatFirstByteTimeoutSeconds","superpowersEnabled","memoryPreflightEnabled","adaptiveStrategyEnabled","interactionDesignEnabled","computerUseEnabled","browserHeadless","allowExternalFileAccess","allowExternalFileReadAccess","allowExternalFileWriteAccess","includeDiagnosticMessages","includeToolLintErrors","terminalNetActivityEnabled","autoAcceptLLMChanges","nativeWebSearch","maxReadFileLine","maxOpenTabsContext","maxWorkspaceFiles","maxConcurrentFileReads","useSystemProxy","disableSystemMessage","enablePostEditDebugCheck"]'
   + ',pRefresh:function(){try{var k=g.BreezellOffline.__ch;if(!k)return;k.call("readPrompts",[]).then(function(r){if(!r)return;r.stream&&(g.BreezellOffline.__stream=r.stream);r.prompts&&(g.BreezellOffline.pCfg=r.prompts),r.flags&&r.flags.allowViking!==void 0&&(g.BreezellOffline.allowViking=!!r.flags.allowViking),r.flags&&r.flags.noPoll?(g.BreezellOffline.noPoll=!0,g.BreezellOffline.pStop()):g.BreezellOffline.noPoll=!1}).catch(function(){})}catch(e){}}'
-  + '});try{g.BreezellOffline.pRefresh(),g.BreezellOffline.pPush(),g.BreezellOffline.__iv=setInterval(function(){g.BreezellOffline.noPoll||g.BreezellOffline.pRefresh()},3e4),g.BreezellOffline.__iv2=setInterval(function(){g.BreezellOffline.pOps()},4e3),g.BreezellOffline.__iv3=setInterval(function(){g.BreezellOffline.pPush()},6e4)}catch(_t){}}catch(e){}})(t,e)';
+  + ',net:function(){var G=g.BreezellOffline;return G.__net||(G.__net={calls:0,blocked:0,hosts:{},offline:false})}'
+  + ',netGuard:function(){try{var G=g.BreezellOffline,N=G.net();if(G.__netOn)return;G.__netOn=!0;var OF=g.fetch;if(typeof OF!=="function")return;g.fetch=function(u,o){try{N.calls++;var url=typeof u==="string"?u:((u&&u.url)||"");var mm=/^https?:\/\/([^\/]+)/.exec(url);var h=mm?mm[1]:"";var rec=h?(N.hosts[h]||(N.hosts[h]={f:0,until:0,blocked:0})):null;var fl=(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1);N.offline=!!fl;if(fl||(rec&&rec.until>Date.now())){N.blocked++;if(rec)rec.blocked++;return Promise.reject(new Error("bzl-offline:net-guard"))}var pr=OF.apply(this,arguments);if(rec&&pr&&typeof pr.catch==="function"){pr.catch(function(){rec.f++;var d=Math.min(6e5,5e3*Math.pow(2,Math.min(7,rec.f)));rec.until=Date.now()+d});}return pr}catch(e){return OF.apply(this,arguments)}}}catch(e){}}'
+  + ',netReset:function(){try{var N=g.BreezellOffline.net();N.blocked=0;for(var k in N.hosts){if(N.hosts[k]){N.hosts[k].f=0;N.hosts[k].until=0;N.hosts[k].blocked=0}}return true}catch(e){return false}}'
+  + ',netReport:function(){try{var N=g.BreezellOffline.net(),out=[],k;for(k in N.hosts){if(!N.hosts[k])continue;if(N.hosts[k].blocked||N.hosts[k].until>Date.now())out.push({host:k,fails:N.hosts[k].f,blocked:N.hosts[k].blocked})}out.sort(function(a,b){return b.fails-a.fails});return{calls:N.calls,calls2:0,blocked:N.blocked,offline:!!N.offline,hosts:out.slice(0,8)}}catch(e){return null}}'
+  + '});try{g.BreezellOffline.netGuard(),g.BreezellOffline.pRefresh(),g.BreezellOffline.pPush(),g.BreezellOffline.__iv=setInterval(function(){g.BreezellOffline.noPoll||g.BreezellOffline.pRefresh()},6e4),g.BreezellOffline.__iv2=setInterval(function(){g.BreezellOffline.pOps()},8e3),g.BreezellOffline.__iv3=setInterval(function(){g.BreezellOffline.pPush()},3e5)}catch(_t){}}catch(e){}})(t,e)';
 
 function sha256b64(buf) { return crypto.createHash("sha256").update(buf).digest("base64").replace(/=+$/, ""); }
 function read(p) { return fs.readFileSync(p, "utf8"); }
