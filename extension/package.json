@@ -2,11 +2,11 @@
   "name": "breezell-offline",
   "displayName": "Breezell Offline",
   "description": "Breezell 原生插件（Box 空间）：完整离线补丁控制台 / 1.4.752 / 全内置模式解锁 / 记忆 / 官方开关",
-  "version": "3.6.3",
+  "version": "3.6.4",
   "publisher": "local",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.4.0"
   },
   "categories": [
     "Other"

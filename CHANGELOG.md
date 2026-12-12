@@ -3,7 +3,15 @@
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
-> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.1）**。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.4）**。
+
+## 3.6.4 — 2026-12-12
+- **README 补截图（用户要求）**：原来 README 只有文字，一张图都没有。现在新增 `docs/img/`（5 张，全部是本机实际运行面板的截图，不是示意图）和 §0「截图导览」，覆盖：①入口——Box 顶部空间切换器里的「离线补丁控制台」；②总览页——写保护提示、**撞车插件点名**、补丁状态芯片；③性能页——断网重试保护 + 官方后台请求频率 + 「必须联网才能用的：没有了」；④会话标识页——nonce 的白话解释；⑤模式列表——6 个模式的角色定义与模式说明可逐个改（另含 Teams / DarkSelene / Myth，共 8 个内置模式）。
+- **修折叠块箭头乱码**：`style.css` 与 `extension.js` 里 `summary:before{content:"\\u25B8"}` 多转义了一层，界面上直接显示成字面量 `\u25B8` / `\u25BE`。改成真实字符 ▸ / ▾。
+- **修 `engines.vscode` 不兼容告警**：从 `^1.100.0` 改为 `^1.4.0`。原来这个字段会让 Breezell 判定扩展与 1.4.752 不兼容，进而在启动时弹「不兼容」并掉进**扩展安全模式**（第三方扩展全部停用，面板打不开）。若已经掉进去，用命令面板执行 `Breezell: Exit Extension Safe Mode` 退出。
+- 验证：装机 `local.breezell-offline-3.6.4`（19 文件 748,076 B）；运行时桥版本串已刷成 `3.6.4`，`bzl-offline:net-guard-standalone` 仍在（幂等，未重复注入）；日志确认 `ui.spaces surface listener registered` + `watchdog started interval=180s`。
+- 产物：breezell-offline-3.6.4.vsix 250,296 B / 21 entries / sha256 `e0812545306b179e30b2f0e9b15f141b086e70ec7f159a351ce1131c440b19c3`。
+- 经验（与代码无关，写下来省下次踩坑）：本机 pwsh 环境里带有 `ELECTRON_RUN_AS_NODE=1`，直接 `Start-Process Breezell.exe` 会以 Node 模式秒退（退出码 0、无窗口、日志不动）；启动前必须 `Remove-Item Env:ELECTRON_RUN_AS_NODE`。
 
 ## 3.6.3 — 2026-12-12
 - **断网不会再狂刷请求**：往界面主文件里加了一层「请求闸门」（`netGuard`）。它给每个网址记失败次数，连续失败就按 5 秒 → 10 秒 → 20 秒 … 指数往后退，最长退到 10 分钟；**退避窗口内一个请求都不发，直接本地短路**。离线（`navigator.onLine === false`）时同样直接短路。另附 `net()` / `netReport()` / `netReset()` 三个查询与重置接口，方便查是哪个域名在拖。
