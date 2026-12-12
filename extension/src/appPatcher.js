@@ -301,6 +301,10 @@ const GATE_OFF = MARK + "if(!1){}";
 const TOK_VIEW = 'sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}';
 const BRIDGE_MARK = "g.BreezellOffline=Object.assign";
 
+/* 断网请求闸门：独立注入，不改 BRIDGE 主体，已打过 BRIDGE 的旧安装也能补上 */
+const NETGUARD = '/*bzl-offline:net-guard-standalone*/(function(){try{var g=globalThis;if(g.__bzlNetGuard)return;g.__bzlNetGuard=!0;var N=g.__bzlNet={calls:0,blocked:0,hosts:{},offline:!1},OF=g.fetch;if(typeof OF!=="function")return;g.fetch=function(u,o){try{N.calls++;var url=typeof u==="string"?u:((u&&u.url)||""),m=/^https?:\\/\\/([^\\/]+)/.exec(url),h=m?m[1]:"",r=h?(N.hosts[h]||(N.hosts[h]={f:0,until:0,blocked:0})):null,fl=(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1);N.offline=!!fl;if(fl||(r&&r.until>Date.now())){N.blocked++;if(r)r.blocked++;return Promise.reject(new Error("bzl-offline:net-guard"))}var p=OF.apply(this,arguments);if(r&&p&&typeof p.catch==="function"){p.catch(function(){r.f++;var d=Math.min(6e5,5e3*Math.pow(2,Math.min(7,r.f)));r.until=Date.now()+d})}return p}catch(e){return OF.apply(this,arguments)}}}catch(e){}})();';
+
+
 const BRIDGE = '(function(s,mp){try{var g=globalThis,ch=null;try{ch=mp.getChannel("breezell-channel-capability")}catch(_c){}g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"'
   + ',settingsOf:function(a){try{return s.state.settingsOfProvider[a]}catch(e){return null}}'
   + ',dump:function(){try{return JSON.parse(JSON.stringify(s.state))}catch(e){return null}}'
@@ -430,6 +434,9 @@ function patchesWorkbench() {
         return { start: at, end: at };
       } }
     
+    ,{ id: "B5-net-guard", desc: "断网请求闸门：同一网址连续失败按 5s→10min 指数退避，退避期不发请求",
+      replacement: NETGUARD, done: "bzl-offline:net-guard-standalone",
+      find: function (s) { var p = s.indexOf(BRIDGE_MARK); return p < 0 ? null : { start: p, end: p }; } }
     ,{ id: "B4-bridge-version", desc: "桥内 version 与扩展版本对齐",
       doneRe: new RegExp('g\\.BreezellOffline=Object\\.assign\\(g\\.BreezellOffline\\|\\|\\{\\},\\{version:"' + VERSION.replace(/\./g, "\\.") + '"'),
       replacement: 'g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"',
