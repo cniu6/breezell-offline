@@ -4,12 +4,14 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.4";
+const VERSION = "3.6.5";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.752";
+const BREEZELL_SUPPORTED = "1.4.753";
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
+/* 1.4.753 起主进程代码挪到 out/main.electron.js（main.app.js 只剩引导），两个都要看 */
+const MAIN_ALT_REL = ["out", "main.electron.js"];
 const WB_REL = ["out", "vs", "workbench", "workbench.desktop.main.js"];
 const PROD_REL = ["product.json"];
 const AGENT_REL = ["out", "vs", "workbench", "contrib", "breezell", "node", "agentHostMain.js"];
@@ -325,7 +327,7 @@ const BRIDGE = '(function(s,mp){try{var g=globalThis,ch=null;try{ch=mp.getChanne
   + ',KEYS:["chatFirstByteTimeoutSeconds","superpowersEnabled","memoryPreflightEnabled","adaptiveStrategyEnabled","interactionDesignEnabled","computerUseEnabled","browserHeadless","allowExternalFileAccess","allowExternalFileReadAccess","allowExternalFileWriteAccess","includeDiagnosticMessages","includeToolLintErrors","terminalNetActivityEnabled","autoAcceptLLMChanges","nativeWebSearch","maxReadFileLine","maxOpenTabsContext","maxWorkspaceFiles","maxConcurrentFileReads","useSystemProxy","disableSystemMessage","enablePostEditDebugCheck"]'
   + ',pRefresh:function(){try{var k=g.BreezellOffline.__ch;if(!k)return;k.call("readPrompts",[]).then(function(r){if(!r)return;r.stream&&(g.BreezellOffline.__stream=r.stream);r.prompts&&(g.BreezellOffline.pCfg=r.prompts),r.flags&&r.flags.allowViking!==void 0&&(g.BreezellOffline.allowViking=!!r.flags.allowViking),r.flags&&r.flags.noPoll?(g.BreezellOffline.noPoll=!0,g.BreezellOffline.pStop()):g.BreezellOffline.noPoll=!1}).catch(function(){})}catch(e){}}'
   + ',net:function(){var G=g.BreezellOffline;return G.__net||(G.__net={calls:0,blocked:0,hosts:{},offline:false})}'
-  + ',netGuard:function(){try{var G=g.BreezellOffline,N=G.net();if(G.__netOn)return;G.__netOn=!0;var OF=g.fetch;if(typeof OF!=="function")return;g.fetch=function(u,o){try{N.calls++;var url=typeof u==="string"?u:((u&&u.url)||"");var mm=/^https?:\/\/([^\/]+)/.exec(url);var h=mm?mm[1]:"";var rec=h?(N.hosts[h]||(N.hosts[h]={f:0,until:0,blocked:0})):null;var fl=(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1);N.offline=!!fl;if(fl||(rec&&rec.until>Date.now())){N.blocked++;if(rec)rec.blocked++;return Promise.reject(new Error("bzl-offline:net-guard"))}var pr=OF.apply(this,arguments);if(rec&&pr&&typeof pr.catch==="function"){pr.catch(function(){rec.f++;var d=Math.min(6e5,5e3*Math.pow(2,Math.min(7,rec.f)));rec.until=Date.now()+d});}return pr}catch(e){return OF.apply(this,arguments)}}}catch(e){}}'
+  + ',netGuard:function(){try{var G=g.BreezellOffline,N=G.net();if(G.__netOn)return;G.__netOn=!0;var OF=g.fetch;if(typeof OF!=="function")return;g.fetch=function(u,o){try{N.calls++;var url=typeof u==="string"?u:((u&&u.url)||"");var mm=/^https?:\\/\\/([^\\/]+)/.exec(url);var h=mm?mm[1]:"";var rec=h?(N.hosts[h]||(N.hosts[h]={f:0,until:0,blocked:0})):null;var fl=(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1);N.offline=!!fl;if(fl||(rec&&rec.until>Date.now())){N.blocked++;if(rec)rec.blocked++;return Promise.reject(new Error("bzl-offline:net-guard"))}var pr=OF.apply(this,arguments);if(rec&&pr&&typeof pr.catch==="function"){pr.catch(function(){rec.f++;var d=Math.min(6e5,5e3*Math.pow(2,Math.min(7,rec.f)));rec.until=Date.now()+d});}return pr}catch(e){return OF.apply(this,arguments)}}}catch(e){}}'
   + ',netReset:function(){try{var N=g.BreezellOffline.net();N.blocked=0;for(var k in N.hosts){if(N.hosts[k]){N.hosts[k].f=0;N.hosts[k].until=0;N.hosts[k].blocked=0}}return true}catch(e){return false}}'
   + ',netReport:function(){try{var N=g.BreezellOffline.net(),out=[],k;for(k in N.hosts){if(!N.hosts[k])continue;if(N.hosts[k].blocked||N.hosts[k].until>Date.now())out.push({host:k,fails:N.hosts[k].f,blocked:N.hosts[k].blocked})}out.sort(function(a,b){return b.fails-a.fails});return{calls:N.calls,calls2:0,blocked:N.blocked,offline:!!N.offline,hosts:out.slice(0,8)}}catch(e){return null}}'
   + '});try{g.BreezellOffline.netGuard(),g.BreezellOffline.pRefresh(),g.BreezellOffline.pPush(),g.BreezellOffline.__iv=setInterval(function(){g.BreezellOffline.noPoll||g.BreezellOffline.pRefresh()},6e4),g.BreezellOffline.__iv2=setInterval(function(){g.BreezellOffline.pOps()},8e3),g.BreezellOffline.__iv3=setInterval(function(){g.BreezellOffline.pPush()},3e5)}catch(_t){}}catch(e){}})(t,e)';
@@ -925,23 +927,31 @@ function patchRoot(root, lines) {
   var mainApp = path.join(root, MAIN_REL.join(path.sep));
   var wb = path.join(root, WB_REL.join(path.sep));
   var prod = path.join(root, PROD_REL.join(path.sep));
-  backup(root, [MAIN_REL, WB_REL, PROD_REL, AGENT_REL], lines);
+  backup(root, [MAIN_REL, MAIN_ALT_REL, WB_REL, PROD_REL, AGENT_REL], lines);
 
-  if (fs.existsSync(mainApp)) {
-    var s1 = read(mainApp);
-    var r1 = applyAll(s1, patchesMainApp(), lines, "main.app.js");
+  /* 主进程代码可能在 out/main.app.js（≤1.4.752），也可能在 out/main.electron.js（1.4.753+）。
+     只在“确实含主进程补丁锚点”的文件上打，避免对着引导文件白报 6 条锚点未找到。 */
+  var mainFiles = [mainApp, path.join(root, MAIN_ALT_REL.join(path.sep))], mf, mIdx, anyMain = false;
+  for (mIdx = 0; mIdx < mainFiles.length; mIdx++) {
+    mf = mainFiles[mIdx];
+    if (!fs.existsSync(mf)) continue;
+    var s1 = read(mf);
+    if (s1.indexOf("hasSuperMemory") < 0) continue;
+    anyMain = true;
+    var r1 = applyAll(s1, patchesMainApp(), lines, path.basename(mf));
     report.results = report.results.concat(r1.results);
     if (r1.text !== s1) {
-      var ck1 = checkText(mainApp, r1.text);
+      var ck1 = checkText(mf, r1.text);
       if (!ck1.ok) {
-        log(lines, "ERROR", "语法预检失败，未写盘 " + mainApp + " :: " + ck1.err);
-        report.errors.push("syntax:" + path.relative(root, mainApp));
+        log(lines, "ERROR", "语法预检失败，未写盘 " + mf + " :: " + ck1.err);
+        report.errors.push("syntax:" + path.relative(root, mf));
       } else {
-        writeSafe(mainApp, r1.text);
-        report.changed.push(path.relative(root, mainApp)); log(lines, "INFO", "写入 " + mainApp + " (语法预检 OK)");
+        writeSafe(mf, r1.text);
+        report.changed.push(path.relative(root, mf)); log(lines, "INFO", "写入 " + mf + " (语法预检 OK)");
       }
     }
-  } else { log(lines, "ERROR", "缺少 " + mainApp); report.errors.push("no-mainapp"); }
+  }
+  if (!anyMain) { log(lines, "ERROR", "主进程文件里没有补丁锚点: " + mainApp + " / " + path.join(root, MAIN_ALT_REL.join(path.sep))); report.errors.push("no-mainapp"); }
 
   var wbChanged = false;
   if (fs.existsSync(wb)) {
@@ -1032,7 +1042,7 @@ function restoreRoot(root, lines) {
     report.refused = { backup: meta, current: cur };
     return report;
   }
-  var rels = [MAIN_REL, WB_REL, PROD_REL, AGENT_REL], i, bak, dst;
+  var rels = [MAIN_REL, MAIN_ALT_REL, WB_REL, PROD_REL, AGENT_REL], i, bak, dst;
   for (i = 0; i < rels.length; i++) {
     bak = path.join(dir, rels[i].join("__"));
     if (!fs.existsSync(bak)) continue;
@@ -1088,7 +1098,7 @@ function saveDiskInsp(force) {
 }
 var _inspCache = Object.create(null);
 function rootSig(root) {
-  var rels = [MAIN_REL, WB_REL, PROD_REL, AGENT_REL], out = [];
+  var rels = [MAIN_REL, MAIN_ALT_REL, WB_REL, PROD_REL, AGENT_REL], out = [];
   for (var i = 0; i < rels.length; i++) {
     try {
       var st = fs.statSync(path.join(root, rels[i].join(path.sep)));
@@ -1126,6 +1136,8 @@ function inspectRootUncached(root) {
   var out = { root: root, exists: fs.existsSync(root), state: {} };
   if (!out.exists) return out;
   var mainApp = path.join(root, MAIN_REL.join(path.sep));
+  var mainAlt = path.join(root, MAIN_ALT_REL.join(path.sep));
+  if (fs.existsSync(mainAlt)) { try { if (read(mainAlt).indexOf("hasSuperMemory") >= 0) mainApp = mainAlt; } catch (e) {} }
   var wb = path.join(root, WB_REL.join(path.sep));
   var prod = path.join(root, PROD_REL.join(path.sep));
   try {

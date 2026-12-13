@@ -1,9 +1,16 @@
 # CHANGELOG
 
+## 3.6.5 — 2026-12-13
+- **适配 Breezell 1.4.753（热更新）**。这一版官方把主进程代码从 `out/main.app.js`（只剩 100 KB 引导壳）挪到了 `out/main.electron.js`（3.6 MB 真身）：补丁器现在两个文件都看，**只对真正含主进程锚点的那份打**（判断依据：文件里有没有 `hasSuperMemory`），所以 1.4.753 的能力解锁、Image Studio、关更新、关热更新自检全部命中。`inspectRoot` / `restoreRoot` / 备份清单也一并带上新文件名。
+- **修一个致命转义 bug（我上一版引入的）**：桥里的断网闸门成员 `netGuard` 那条正则 `/^https?:\/\/([^\/]+)/` 在源码里少写了一层反斜杠，编译进目标文件后变成 `/^https?://([^/]+)/`——正则提前在 `//` 处闭合，整份 workbench 语法预检报 `Unexpected token '^'` 而不写盘。因为 1.4.752 的桥早就打过了（走"已打过"分支），这个 bug 一直没暴露；**1.4.753 是全新构建、第一次打桥就撞上**，于是 workbench 什么都没写进去。现已按 `\\/` 双写修好，独立闸门（B5）与桥内闸门（B3）都验过。
+- **BREEZELL_SUPPORTED 1.4.752 → 1.4.753**，版本三处 3.6.5。
+- 验证（三个运行时根全部 patched、`checksum OK`）：1.4.753 → `main.app caps=PRO studio=PRO updates=OFF hotAuto=OFF`、`workbench caps=PRO gate=SHORT bridge=ON`、`prompts sys=EDITABLE cfgChannel=ON nonce=HOOK`、`devtools f12=FORCED`、`toolbar browserBar=ON`；1.4.752 与安装目录同样全绿。
+- 遗留（已知，不影响解锁）：1.4.753 的 workbench 把轮询代码换了一套结构，三个降频锚点（模型配置 10s、终端跟踪 60s、presence 2.5s）不再命中，**保持官方默认值**；断网闸门仍然生效，不会出现断网狂刷。
+- 产物：breezell-offline-3.6.5.vsix 250,662 B / 21 entries / sha256 `721acc79294f6a4ffd70883eac19d7127adb70bf64212b627f1463bec78b6e00`。
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
 > 其 release 产物 `breezell-offline-3.5.0.vsix` 已从本地两处与仓库中**彻底删除**（仓库 `release/` 目录当前仅保留 3.5.1）。
-> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.4）**。
+> Git 提交历史保留作追溯记录，但 3.5.0 的代码与功能均已废弃，**当前有效版本见下方最新条目（3.6.5）**。
 
 ## 3.6.4 — 2026-12-12
 - **README 补截图（用户要求）**：原来 README 只有文字，一张图都没有。现在新增 `docs/img/`（5 张，全部是本机实际运行面板的截图，不是示意图）和 §0「截图导览」，覆盖：①入口——Box 顶部空间切换器里的「离线补丁控制台」；②总览页——写保护提示、**撞车插件点名**、补丁状态芯片；③性能页——断网重试保护 + 官方后台请求频率 + 「必须联网才能用的：没有了」；④会话标识页——nonce 的白话解释；⑤模式列表——6 个模式的角色定义与模式说明可逐个改（另含 Teams / DarkSelene / Myth，共 8 个内置模式）。
