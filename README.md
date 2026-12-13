@@ -3,7 +3,7 @@
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
 > 当前适配：**Breezell 1.4.753（热更新，安装基线 1.4.7）**
-> 扩展版本：**3.6.6** ｜ 补丁定义：**68 条**（主进程 13 · 界面 50 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
+> 扩展版本：**3.6.7** ｜ 补丁定义：**68 条**（主进程 13 · 界面 50 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
 >
 > 控制台已完整迁入 **自写的 Breezell Box 空间 frame**（`pages/console.html`，10 页签完整面板）：在 Box 顶部空间切换器选择「离线补丁控制台」进入，**这是唯一入口**——侧栏、Ctrl+J 面板区、状态栏、VS Code 编辑器页签等其余入口已全部移除，不再依赖官方原生 blocks 内容。
 
@@ -71,6 +71,10 @@ tools\patch-all.cmd
 ```
 
 > **1.4.51 起官方给扩展宿主加了程序目录写保护**（`a plugin may not reach …`）。插件自身不能再改运行时文件，必须用外部 `node` 进程；扩展面板会在被拦时显示黄色提示与命令。
+
+**一键外部注入（不用手工复制命令）**：打开 Box 空间「离线补丁控制台」→ 右上「常用操作」→ 点绿色按钮 **「重新打补丁（弹出命令行注入）」**。它会弹出一个命令行窗口，自动依次执行 `taskkill /IM Breezell.exe /F`（写保护锁在运行中的进程上，先杀掉）→ 等 3 秒 → `ELECTRON_RUN_AS_NODE=1 Breezell.exe patchCli.js apply` → 清掉 `ELECTRON_RUN_AS_NODE` → 重新 `start` Breezell；窗口里能看到每一步输出，最后 `pause` 停在原地等你按键关闭。命令面板里也有同一入口：`Breezell 离线补丁: 外部注入（弹命令行）`。
+
+> 千万别忘了最后那行 `set ELECTRON_RUN_AS_NODE=`：留着它，之后启动的 Breezell 会以 node 模式秒退。
 
 ### 2.1 打补丁的范围
 

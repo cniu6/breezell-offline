@@ -11,6 +11,7 @@ const HOT = require("./hotfetch");
 const BR = require("./browser");
 const PROF = require("./profiles");
 const MEM = require("./memory");
+const CP = require("child_process");
 
 let out;
 var LOG_DIR = path.join(process.env.APPDATA || "", "Breezell");
@@ -266,6 +267,88 @@ function runPatch(quiet) {
     });
   }
   return { list: list, summary: summary, changedTotal: changedTotal, notfound: notfound, mismatch: mismatch };
+}
+
+/* 外部注入：新版 Breezell 给程序目录加了写保护，扩展宿主写不进去。
+ * 做法：落一个 .cmd 到临时目录，用独立 cmd 窗口执行 —— 先杀 Breezell（释放文件句柄），
+ * 再用 node / ELECTRON_RUN_AS_NODE 跑 patchCli apply，最后把 Breezell 重新拉起来。
+ * 窗口是 detached 的，所以杀掉 Breezell 不会把它一起带走。 */
+function injectCmdPath() {
+  return path.join(process.env.TEMP || process.env.TMP || "C:\\Windows\\Temp", "breezell-offline-inject.cmd");
+}
+function breezellExePath() {
+  var exe = process.execPath;
+  if (/breezell\.exe$/i.test(exe)) return exe;
+  try {
+    var root = (cfg() && cfg().installDir) || "C:\\Users\\" + (process.env.USERNAME || "") + "\\AppData\\Local\\Programs\\Breezell";
+    var p2 = path.join(root, "Breezell.exe");
+    if (fs.existsSync(p2)) return p2;
+  } catch (e) {}
+  return exe;
+}
+function writeInjectCmd(extraArgs) {
+  var exe = breezellExePath();
+  var cli = path.join(__dirname, "patchCli.js");
+  var args = (extraArgs || "apply");
+  var L = [];
+  L.push("@echo off");
+  L.push("chcp 65001 >nul 2>&1");
+  L.push("title Breezell 离线补丁 · 外部注入");
+  L.push("setlocal");
+  L.push('set "EXE=' + exe + '"');
+  L.push('set "CLI=' + cli + '"');
+  L.push("echo ==============================================");
+  L.push("echo  Breezell 离线补丁 - 外部注入（自动版）");
+  L.push("echo  EXE: %EXE%");
+  L.push("echo ==============================================");
+  L.push("echo.");
+  L.push("echo [1/4] 结束 Breezell 进程（释放程序文件的写句柄）...");
+  L.push("taskkill /IM Breezell.exe /F >nul 2>&1");
+  L.push("timeout /t 3 /nobreak >nul");
+  L.push("echo [2/4] 开始注入补丁...");
+  L.push("echo.");
+  L.push("");
+  L.push('set "ELECTRON_RUN_AS_NODE=1"');
+  L.push('"%EXE%" "%CLI%" ' + args);
+  L.push("set RC=%ERRORLEVEL%");
+  L.push('set "ELECTRON_RUN_AS_NODE="');
+  L.push("where node >nul 2>&1");
+  L.push("if not \"%RC%\"==\"0\" if not errorlevel 1 (");
+  L.push("  echo.");
+  L.push("  echo [2b] 内置 node 模式失败，改用系统 node 再试一次...");
+  L.push('  node "%CLI%" ' + args);
+  L.push("  set RC=%ERRORLEVEL%");
+  L.push(")");
+  L.push("echo.");
+  L.push("echo [3/4] 注入结束，返回码 %RC%");
+  L.push("echo [4/4] 重新启动 Breezell...");
+  L.push('start "" "%EXE%"');
+  L.push("echo.");
+  L.push("echo 全部完成。这个窗口可以关掉了（按任意键关闭）。");
+  L.push("pause >nul");
+  L.push("endlocal");
+  var txt = L.join("\r\n") + "\r\n";
+  var f = injectCmdPath();
+  fs.writeFileSync(f, txt, "utf8");
+  return f;
+}
+function runExternalInject(extraArgs) {
+  var bat;
+  try { bat = writeInjectCmd(extraArgs); }
+  catch (e) { flog("external inject: write cmd failed " + String(e && e.message)); vscode.window.showErrorMessage("外部注入失败：写不了命令脚本 " + String(e && e.message)); return false; }
+  try {
+    var child = CP.spawn("cmd.exe", ["/c", "start", "", "cmd.exe", "/k", '"' + bat + '"'], {
+      detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true
+    });
+    child.unref();
+  } catch (e) {
+    flog("external inject: spawn failed " + String(e && e.message));
+    vscode.window.showErrorMessage("外部注入失败：拉不起命令行 " + String(e && e.message));
+    return false;
+  }
+  flog("external inject: spawned " + bat);
+  vscode.window.showInformationMessage("已弹出命令行窗口：会自动关掉 Breezell → 注入补丁 → 再启动 Breezell。看到「全部完成」就说明好了。", "知道了");
+  return true;
 }
 
 /* 启动期自动补丁：逐根、间隔执行，避免一次同步读 4×27MB 把扩展宿主拖到 unresponsive
@@ -1136,8 +1219,10 @@ function handlePanelMsg(m) {
         .then(function (p) { if (p) reloadWin(); });
       return pushPanel();
     }
-    if (m.cmd === "apply") { runPatch(false); return pushPanel(); }
-    if (m.cmd === "restore") { runRestore(); return pushPanel(); }
+    if (m.cmd === "apply") { if (PATCH_GUARD.blocked) { runExternalInject(); return pushPanel(); } runPatch(false); return pushPanel(); }
+    if (m.cmd === "applyExt") { runExternalInject(); return pushPanel(); }
+
+    if (m.cmd === "restore") { if (PATCH_GUARD.blocked) { runExternalInject("restore"); return pushPanel(); } runRestore(); return pushPanel(); }
     if (m.cmd === "movePanel") { try { vscode.window.showInformationMessage("完整面板已在 Box 空间「离线补丁控制台」中，无其他入口。"); } catch (e) {} return; }
     if (m.cmd === "openCfg") { vscode.env.openExternal(vscode.Uri.file(CFG_FILE)); return; }
     if (m.cmd === "openLog") { vscode.env.openExternal(vscode.Uri.file(LOG_FILE)); return; }
@@ -1338,8 +1423,8 @@ function handlePanelMsg(m) {
         } catch (e) { flog("titlebarFix layout failed: " + String(e && e.message)); }
       }
       if (which === "repatch") {
-        runPatch(false);
-        done.push("已重打补丁");
+        if (PATCH_GUARD.blocked) { runExternalInject(); done.push("已弹出外部注入窗口"); }
+        else { runPatch(false); done.push("已重打补丁"); }
       }
       flog("titlebarFix " + which + " -> " + (done.join("; ") || "no-op"));
       if (done.length) vscode.window.setStatusBarMessage(done.join(" · "), 2500);
@@ -4149,7 +4234,8 @@ function guardCurrent() {
 function activate(context) {
   context.subscriptions.push(ch());
   try { guardCurrent(); } catch (e) {}
-  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.apply", function () { runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.apply", function () { if (PATCH_GUARD.blocked) { return runExternalInject(); } runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.injectExternal", function () { return runExternalInject(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.restore", function () { runRestore(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.status", function () { runStatus(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.probe", function () { runProbe(); }));
@@ -4160,7 +4246,8 @@ function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openLogDir", function () { runOpenLogDir(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openPanel", function () { return openConsoleCommand(context); }));
   context.subscriptions.push(vscode.commands.registerCommand("offline.console", function () { return openConsoleCommand(context); }));
-  context.subscriptions.push(vscode.commands.registerCommand("offline.apply", function () { runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.apply", function () { if (PATCH_GUARD.blocked) { return runExternalInject(); } runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.injectExternal", function () { return runExternalInject(); }));
   context.subscriptions.push(vscode.commands.registerCommand("offline.status", function () { runStatus(); }));
   registerBreezellSpaces(context);
   /* 3.6.1: 不再注册 Ctrl+J 面板区宿主（入口只在 Box 空间） */

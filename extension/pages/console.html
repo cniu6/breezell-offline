@@ -41,7 +41,8 @@
     <div class="card">
       <div class="ttl"><span class="ico"></span>常用操作</div>
       <div class="btns">
-        <button onclick="p('apply')">重新打补丁</button>
+        <button onclick="p('applyExt')">重新打补丁（弹出命令行注入）</button>
+        <button class="gh" onclick="p('apply')">面板内直接打（有写保护时无效）</button>
         <button class="gh" onclick="p('openDevTools')">打开 F12（开发者工具）</button>
         <button class="gh" onclick="p('openReport')">看状态报告</button>
         <button class="gh" onclick="p('openCfg')">打开配置文件</button>

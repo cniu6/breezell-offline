@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 3.6.7 — 2026-12-13
+- **面板里「重新打补丁」不再是个死按钮：点一下弹命令行窗口，自动 关掉 Breezell → 注入 → 再启动**。1.4.51 起扩展宿主被官方写保护（`a plugin may not reach …`），插件进程自己改不了 `resources\app` 与 hot-runtime，以前只能在面板里显示一行「把这条命令复制到外部终端跑」——现在这行命令由插件替你执行：
+  - 生成 `%TEMP%\breezell-offline-inject.cmd`，内容顺序为 `chcp 65001` → `taskkill /IM Breezell.exe /F`（写保护锁在运行中的 Breezell 上，必须先把进程干掉）→ `timeout /t 3` → `set ELECTRON_RUN_AS_NODE=1` + `<Breezell.exe> patchCli.js apply` → **`set ELECTRON_RUN_AS_NODE=` 清掉** → 失败时若 `where node` 成功则用 `node` 兜底再跑一次 → `start "" <Breezell.exe>` → `pause`。
+  - 关键坑：`ELECTRON_RUN_AS_NODE=1` 用来让 Breezell.exe 当 node 跑 CLI，但**不清掉它**，后面 `start` 起来的 Breezell 会以 node 模式秒退（看起来就是「注入完打不开」）。所以注入完必须先清变量再启动。
+  - 用 `spawn("cmd.exe", ["/c","start","","cmd.exe","/k", <bat>], {detached:true, stdio:"ignore", windowsVerbatimArguments:true})`，`detached` 是必须的——否则 cmd 是被 Breezell 的进程树带着一起死，`taskkill` 一跑自己也跟着没了。
+- **所有会写运行时的入口在写保护下统一转外部注入**：面板 `apply`（被拦时）、新增 `applyExt`（永远走外部）、`restore`（被拦时）、面板顶部「重新打补丁」气泡的 `repatch` 分支，以及命令面板的 `breezellOffline.apply` / `offline.apply` / 新增的 `breezellOffline.injectExternal` / `offline.injectExternal`。面板按钮组改成两个：绿色的「重新打补丁（弹出命令行注入）」和灰色的「面板内直接打（有写保护时无效）」，谁都不会点错。
+- 写保护黄条文案同步：「点右边绿色的『重新打补丁（弹出命令行注入）』：会弹出一个命令行窗口，自动 关掉 Breezell → 注入 → 再启动」，命令原文仍然一并显示，方便手工复制。
+- 版本三处 bump 3.6.7（`package.json` / `appPatcher.js` 的 `VERSION` / `extension.vsixmanifest` 的 `Identity` 与 `PackageManifest`）。注意 manifest 在 `pkg\extension.vsixmanifest`，不在 `pkg\extension\` 里面。
+- 实机验证（完整链路）：点按钮 → 日志 `external inject: spawned …inject.cmd` → Breezell 进程被杀 → 3 秒后 CLI 注入完成 → Breezell 自动重启（新 PID）→ `patchCli status` 三根全部 `checksum OK`、`unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`poll2 presence=10m floor=ALL`、`net queue=6/merge/20s`。面板抬头 `v3.6.7 · Breezell 1.4.753 · 适配 1.4.753 · 全部正常`。
+- 产物：breezell-offline-3.6.7.vsix 255,457 B / 21 entries / sha256 `afa5deb76159dff130e8871e50faabcfaeb90f049982eee5032d1c54647871ab`。
+
 ## 3.6.6 — 2026-12-13
 - **1.4.753 的轮询改成单点钳制（最低 10 分钟）**。753 把官方所有定时任务集中到 `breezellPeriodicWorkService.register(job)`，散落的 `setInterval` 全部消失（`2.5e3` 在文件里已经 0 次命中，所以 752 时代那批降频锚点必然失效）。新增补丁 `F34-periodic-floor`：在 `register` 入口把 `everyMs` 统一抬到 `Math.max(everyMs, 6e5)`，只豁免本地管家类任务（`hiddenWindow` / `storage.*` / `memory.*` / `memoryRelease`），throw 前钳制、不动官方语义。覆盖到的联网任务：`presence.beat` 15s、`agentTerminals` 60s、`modelConfig` 10s、`modelConfig.background` 2min、`browser.agentTabs` 60s、`accountPool.autoTest` 60s 等 → 全部 10 分钟。锚点用正则抓形参名（753 是 `i`、752 是 `o`），三根通用。
 - **并发闸门 `B6-net-queue`（防请求堆死）**：包一层 `fetch`——①同一 GET 在飞行中只发一次、结果共用（`merged`）；②同时最多 6 个，多出来的排队（`Q.cap=6`）；③每个请求自带 `AbortController`，20 秒没结果判 `bzl-offline:net-timeout` 直接断；④排队超 20 秒判 `bzl-offline:net-busy` 丢弃；⑤离线直接 `bzl-offline:net-offline` 本地短路。导出 `__bzlQReport()` / `__bzlQ` 便于排查。实测：12 个并发请求峰值 6、队列清空；同 URL 两次只打 1 次真请求；断网立即 reject；挂死请求 20.0s 断开。修掉一个自造 bug：队列初值写成 `q:0` 导致 `Q.q.push` 抛错、`queue` 字段还被 JSON 吞掉，已改为 `q:[]`。
