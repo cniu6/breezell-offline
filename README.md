@@ -43,9 +43,11 @@
 
 ![会话标识页：nonce 的白话解释](docs/img/04-panel-nonce.png)
 
-### 0.5 模式列表：8 个内置模式全解锁，还能逐个改
+### 0.5 模式列表：8 个内置模式全解锁
 
-提示词页底部的「6 个模式的角色定义和模式说明」（点开可以改）：agent / analyze / plan / normal / entanglement / 以及后面还有的 Teams、DarkSelene、Myth。每个模式都能单独改它的角色定义和模式说明，改完点右下角「保存配置」，30 秒内自己生效，不用重启。
+Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth——**全部默认可用**，没有「需要升级」「需要登录」「Assist 次数不够」这类拦截：能力门（`_gate`）短路成 allowed、模式锁（`brt`）恒不锁、模式准入数据（`modeAccess.entanglement`）恒 `unlocked`，三条一起保证下拉里点得动、也发得出去。
+
+提示词页底部仍会列出各模式的角色定义与模式说明：1.4.753 官方把这套定义搬进了新的常量表（旧锚点消失），因此**本版只读、暂不可改**；1.4.752 及更早版本可以逐个改，改完点「保存配置」30 秒内生效。
 
 ![模式列表：每个模式的角色定义和模式说明都能改](docs/img/05-modes.png)
 
