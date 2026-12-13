@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.5";
+const VERSION = "3.6.6";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.753";
 const MARK = "/*bzl-offline:v1*/";
@@ -216,7 +216,9 @@ const OBSOLETE_IDS = {
   /* 1.4.7 起官方删除「发送前订阅门」(if(X!=="breezell"){…})，整组失效 */
   "A2-send-gate-off": 1, "D2-agenthost-gate-off": 1,
   /* 1.4.743 官方重构后台轮询（多窗口共用一份），原 30s/2min/2.5s 锚点消失 */
-  "F6-gate30": 1, "F7-gate120": 1, "F13-presence-poll-30s": 1
+  "F6-gate30": 1, "F7-gate120": 1, "F13-presence-poll-30s": 1,
+  /* 1.4.753 起轮询改走 breezellPeriodicWorkService.register（老版本没有这个锚点） */
+  "F34-periodic-floor": 1
 }
 
 /* 硬禁用：即使锚点存在也绝不注入。2026-12-02 用户要求停掉提示词抓包 */
@@ -306,6 +308,41 @@ const BRIDGE_MARK = "g.BreezellOffline=Object.assign";
 /* 断网请求闸门：独立注入，不改 BRIDGE 主体，已打过 BRIDGE 的旧安装也能补上 */
 const NETGUARD = '/*bzl-offline:net-guard-standalone*/(function(){try{var g=globalThis;if(g.__bzlNetGuard)return;g.__bzlNetGuard=!0;var N=g.__bzlNet={calls:0,blocked:0,hosts:{},offline:!1},OF=g.fetch;if(typeof OF!=="function")return;g.fetch=function(u,o){try{N.calls++;var url=typeof u==="string"?u:((u&&u.url)||""),m=/^https?:\\/\\/([^\\/]+)/.exec(url),h=m?m[1]:"",r=h?(N.hosts[h]||(N.hosts[h]={f:0,until:0,blocked:0})):null,fl=(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1);N.offline=!!fl;if(fl||(r&&r.until>Date.now())){N.blocked++;if(r)r.blocked++;return Promise.reject(new Error("bzl-offline:net-guard"))}var p=OF.apply(this,arguments);if(r&&p&&typeof p.catch==="function"){p.catch(function(){r.f++;var d=Math.min(6e5,5e3*Math.pow(2,Math.min(7,r.f)));r.until=Date.now()+d})}return p}catch(e){return OF.apply(this,arguments)}}}catch(e){}})();';
 
+
+/* 并发闸门 v2：同一 GET/HEAD 请求合并 + 同时最多 6 个 + 20s 超时/排队超时直接断（防卡死） */
+const NETQUEUE = '/*bzl-offline:net-queue-v2*/(function(){try{var g=globalThis;if(g.__bzlNetQueue)return;g.__bzlNetQueue=!0;var OF=g.fetch;if(typeof OF!=="function")return;var Q={cap:6,cur:0,peak:0,q:[],merged:0,timeouts:0,busy:0,blocked:0,calls:0},IF={};function kick(){while(Q.cur<Q.cap&&Q.q.length){var j=Q.q.shift();if(!j)continue;if(j.dead){Q.busy++;try{j.fail(new Error("bzl-offline:net-busy"))}catch(e){}continue}j.start()}}function call(u,o){Q.cur++;if(Q.cur>Q.peak)Q.peak=Q.cur;var p=OF.call(g,u,o);var fin=function(){Q.cur--;kick()};p.then(fin,fin);return p}g.__bzlQ=Q;g.__bzlQReport=function(){return{cap:Q.cap,cur:Q.cur,peak:Q.peak,queue:Q.q.length,merged:Q.merged,timeouts:Q.timeouts,busy:Q.busy,blocked:Q.blocked,calls:Q.calls}};g.fetch=function(u,o){try{Q.calls++;if(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1){Q.blocked++;return Promise.reject(new Error("bzl-offline:net-offline"))}var oo=o||{},url=String(u&&u.url?u.url:u||""),me=String(oo.method||"GET").toUpperCase(),idem=(me==="GET"||me==="HEAD"),k=idem?(me+"|"+url):null;if(k&&IF[k]){Q.merged++;return IF[k]}var ac=null,given=oo.signal;if(!given&&typeof AbortController==="function"){ac=new AbortController();oo=Object.assign({},oo,{signal:ac.signal})}var done=!1,p=new Promise(function(res,rej){var tm=null,qt=null;function settle(fn,v){if(done)return;done=!0;if(tm)clearTimeout(tm);if(qt)clearTimeout(qt);if(k)delete IF[k];fn(v)}var j={dead:!1,started:!1,fail:function(e){settle(rej,e)},start:function(){if(done)return;j.started=!0;try{var r=call(u,oo);r.then(function(v){settle(res,v)},function(e){settle(rej,e)})}catch(e){settle(rej,e)}}};if(ac){tm=setTimeout(function(){Q.timeouts++;j.dead=!0;try{ac.abort()}catch(e){}settle(rej,new Error("bzl-offline:net-timeout"))},2e4)}if(Q.cur<Q.cap){j.start()}else{Q.q.push(j);qt=setTimeout(function(){if(done||j.started)return;j.dead=!0;Q.busy++;settle(rej,new Error("bzl-offline:net-busy"))},2e4)}});if(k)IF[k]=p;return p}catch(e){return OF.apply(this,arguments)}}}catch(e){}})();';
+
+/* 周期任务统一下限：1.4.753 起所有轮询走 breezellPeriodicWorkService.register，单点钳到 10 分钟 */
+const PERIODIC_ANCHOR = 'register(i){if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
+const PERIODIC_FLOOR = 'register(i){i=Object.assign({},i);try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(i.id)))i.everyMs=Math.max(i.everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
+const PERIODIC_FLOOR_DONE_RE = /register\((\w+)\)\{\1=Object\.assign\(\{\},\1\);[^}]{0,200}bzl-offline:periodic-floor/;
+/* 各版本压缩器给 register 的形参名不同（1.4.753 = i，1.4.752 = o），用正则抓形参 */
+const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{if\(!\(\1\.everyMs>0\)\)throw new Error\(`Periodic job \$\{\1\.id\}: everyMs must be above 0`\);/;
+
+/* 默认解锁：1.4.753 的能力门控全走 capabilityService._gate(e)，短路成 allowed 即全部功能放开 */
+const GATEALL_ANCHOR = 'async _gate(e){let{backend:t,token:n}=await this._getBackendAndToken();';
+const GATEALL_ON = 'async _gate(e){return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};let{backend:t,token:n}=await this._getBackendAndToken();';
+const GATEALL_DONE_RE = /async _gate\(e\)\{return\/\*bzl-offline:gate-all\*\/\{allowed:!0,reason:"ok",plan:"offline"\};/;
+
+/* 默认解锁：Entanglement / Teams 模式锁由 brt({access,known}) 判定，恒 false 即全部可选 */
+const UNLOCKALL_ANCHOR = 'function brt({access:o,known:i}){return!i||o===null||o.enforced&&!o.unlocked}';
+const UNLOCKALL_ON = 'function brt({access:o,known:i}){return/*bzl-offline:unlock-all*/!1}';
+const UNLOCKALL_DONE_RE = /function brt\(\{access:o,known:i\}\)\{return\/\*bzl-offline:unlock-all\*\/!1\}/;
+
+/* 默认解锁：插件权限/市场等 9 处 _requireSignedIn 不再强求登录 */
+const SIGNINOFF_ANCHOR = 'async _requireSignedIn(){if(!await this.isSignedIn())throw Ep("BreezellNotSignedIn","Sign in to Breezell to use plugins.")}';
+const SIGNINOFF_ON = 'async _requireSignedIn(){/*bzl-offline:signin-off*/}';
+const SIGNINOFF_DONE_RE = /async _requireSignedIn\(\)\{\/\*bzl-offline:signin-off\*\/\}/;
+const SIGNINOFF2_ANCHOR = 'async _requireSignedIn(){if(!await this._hostService.isSignedIn())throw o3("signInRequired")}';
+const SIGNINOFF2_ON = 'async _requireSignedIn(){/*bzl-offline:signin-off-2*/}';
+const SIGNINOFF2_DONE_RE = /async _requireSignedIn\(\)\{\/\*bzl-offline:signin-off-2\*\/\}/;
+/* 各版本压缩器给错误构造器分配的局部标识不同（Ep/o3、kp/o6…），用正则吃标识 */
+const SIGNINOFF_ANCHOR_RE = /async _requireSignedIn\(\)\{if\(!await this\.isSignedIn\(\)\)throw \w+\("BreezellNotSignedIn","Sign in to Breezell to use plugins\."\)\}/;
+const SIGNINOFF2_ANCHOR_RE = /async _requireSignedIn\(\)\{if\(!await this\._hostService\.isSignedIn\(\)\)throw \w+\("signInRequired"\)\}/;
+/* 模式准入数据源：entanglement 配额默认值 -> 恒 unlocked（1.4.7/1.4.752/1.4.753 同形） */
+const MODEACC_ANCHOR_RE = /\w+\.modeAccess\?\.entanglement\?\?\{enforced:!1,unlocked:!0,source:null,assistCount:0,requiredAssists:5\}/;
+const MODEACC_ON = '{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5}';
+const MODEACC_DONE_RE = /\{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5\}/;
 
 const BRIDGE = '(function(s,mp){try{var g=globalThis,ch=null;try{ch=mp.getChannel("breezell-channel-capability")}catch(_c){}g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"'
   + ',settingsOf:function(a){try{return s.state.settingsOfProvider[a]}catch(e){return null}}'
@@ -439,6 +476,9 @@ function patchesWorkbench() {
     ,{ id: "B5-net-guard", desc: "断网请求闸门：同一网址连续失败按 5s→10min 指数退避，退避期不发请求",
       replacement: NETGUARD, done: "bzl-offline:net-guard-standalone",
       find: function (s) { var p = s.indexOf(BRIDGE_MARK); return p < 0 ? null : { start: p, end: p }; } }
+    ,{ id: "B6-net-queue", desc: "并发闸门：同一 GET 合并 + 同时最多 6 个 + 20s 超时/排队超时直接断（防卡死）",
+      replacement: NETQUEUE, done: "bzl-offline:net-queue-v2",
+      find: function (s) { var p = s.indexOf(BRIDGE_MARK); return p < 0 ? null : { start: p, end: p }; } }
     ,{ id: "B4-bridge-version", desc: "桥内 version 与扩展版本对齐",
       doneRe: new RegExp('g\\.BreezellOffline=Object\\.assign\\(g\\.BreezellOffline\\|\\|\\{\\},\\{version:"' + VERSION.replace(/\./g, "\\.") + '"'),
       replacement: 'g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"',
@@ -499,7 +539,7 @@ function patchesWorkbench() {
       validate: function (t) { return SESS_POLL_RE.test(t); },
       find: function (s) { var m = SESS_POLL_RE.exec(s); if (!m) return null; var v = /this\.(\w+)\(/.exec(m[0]); return { start: m.index, end: m.index + m[0].length, v: v ? v[1] : "O" }; },
       render: function (rep, loc) { return "setInterval(()=>this." + loc.v + "(),6e5)"; } }
-    ,{ id: "F12-terminal-poll-10m", desc: "终端跟踪轮询 60s -> 10min",
+    ,{ id: "F12-terminal-poll-10m", soft: 1, desc: "终端跟踪轮询 60s -> 10min",
       replacement: "", doneRe: /setInterval\(\(\)=>\{this\.\w+\(\)\.catch\(\(\)=>\{\}\)\},6e5\)/,
       validate: function (t) { return TERM_POLL_RE.test(t); },
       find: function (s) { var m = TERM_POLL_RE.exec(s); if (!m) return null; var v = /this\.(\w+)\(\)/.exec(m[0]); return { start: m.index, end: m.index + m[0].length, v: v ? v[1] : "Cb" }; },
@@ -509,6 +549,35 @@ function patchesWorkbench() {
       validate: function (t) { return PRES_POLL_RE.test(t); },
       find: function (s) { var m = PRES_POLL_RE.exec(s); if (!m) return null; var v = /this\.(\w+)\(/.exec(m[0]); return { start: m.index, end: m.index + m[0].length, v: v ? v[1] : "u" }; },
       render: function (rep, loc) { return "setInterval(()=>this." + loc.v + "(),3e4)"; } }
+    ,{ id: "F34-periodic-floor", desc: "所有周期任务最低 10 分钟（1.4.753 统一 register 单点钳制）",
+      replacement: PERIODIC_FLOOR, doneRe: PERIODIC_FLOOR_DONE_RE,
+      validate: function (t) { return PERIODIC_ANCHOR_RE.test(t); },
+      find: function (s) { var m = PERIODIC_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[1]] } : null; },
+      render: function (rep, loc) {
+        var v = (loc.v || [])[0] || "i";
+        return "register(" + v + "){" + v + "=Object.assign({}," + v + ");try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(" + v + ".id)))"
+          + v + ".everyMs=Math.max(" + v + ".everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(" + v + ".everyMs>0))throw new Error(`Periodic job ${" + v + ".id}: everyMs must be above 0`);";
+      } }
+    ,{ id: "F35-gate-all", soft: 1, desc: "默认解锁：能力门控 _gate 恒 allowed（超级记忆/自定义服务商/云遥测/Myth 全放开）",
+      replacement: GATEALL_ON, doneRe: GATEALL_DONE_RE,
+      validate: function (t) { return /^async _gate\(e\)\{let\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\);/.test(t); },
+      find: function (s) { var m = /async _gate\(e\)\{let\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\);/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[0].slice("async _gate(e){".length)] } : null; },
+      render: function (rep, loc) { return 'async _gate(e){return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};' + ((loc.v || [])[0] || ""); } }
+    ,{ id: "F36-unlock-all", soft: 1, desc: "默认解锁：Entanglement/Teams 模式锁恒不锁",
+      replacement: UNLOCKALL_ON, doneRe: UNLOCKALL_DONE_RE,
+      find: function (s) { var p = s.indexOf(UNLOCKALL_ANCHOR); return p < 0 ? null : { start: p, end: p + UNLOCKALL_ANCHOR.length }; } }
+    ,{ id: "F37-signin-off", soft: 1, desc: "默认解锁：插件权限/市场不再强求登录（两处 _requireSignedIn）",
+      replacement: SIGNINOFF_ON, doneRe: SIGNINOFF_DONE_RE,
+      validate: function (t) { return SIGNINOFF_ANCHOR_RE.test(t); },
+      find: function (s) { var m = SIGNINOFF_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
+    ,{ id: "F38-signin-off2", soft: 1, desc: "默认解锁：插件市场 _requireSignedIn 短路",
+      replacement: SIGNINOFF2_ON, doneRe: SIGNINOFF2_DONE_RE,
+      validate: function (t) { return SIGNINOFF2_ANCHOR_RE.test(t); },
+      find: function (s) { var m = SIGNINOFF2_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
+    ,{ id: "F39-mode-access-unlock", soft: 1, desc: "默认解锁：entanglement/teams 准入数据恒 unlocked（所有版本同形）",
+      replacement: MODEACC_ON, doneRe: MODEACC_DONE_RE,
+      validate: function (t) { return MODEACC_ANCHOR_RE.test(t); },
+      find: function (s) { var m = MODEACC_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
     ,{ id: "F14-viking-query-guard", desc: "Viking vector search -> guard (offline: skip embed, no log noise)",
       replacement: "", doneRe: /async y\(e,t,s,\w+\)\{if\(!\(globalThis\.BreezellOffline/,
       validate: function (t) { return /async y\(e,t,s,\w+\)\{const \w+=await this\.h\.getAllEmbeddings\(\);/.test(t); },
@@ -1151,6 +1220,8 @@ function inspectRootUncached(root) {
     out.state.workbench = { capsPro: CAPS_DONE_RE.test(w), gateShort: PM_B2_V3_DONE_RE.test(w) || w.indexOf("async C(e){return" + MARK) >= 0, bridge: w.indexOf(BRIDGE_MARK) >= 0,
       hotAutoOff: w.indexOf(HOTDEF_OFF) >= 0, schedOff: w.indexOf(SCHED10S_OFF) >= 0, market6h: w.indexOf(SCHED5M_OFF) >= 0, poll10m: POLL10_DONE_RE.test(w), banner10m: BANNER_DONE_RE.test(w),
       sess10m: SESS_POLL_DONE_RE.test(w), term10m: TERM_POLL_DONE_RE.test(w), pres30s: PRES_POLL_DONE_RE.test(w),
+      periodicFloor: PERIODIC_FLOOR_DONE_RE.test(w), netQueue: w.indexOf("bzl-offline:net-queue-v2") >= 0,
+      gateAll: GATEALL_DONE_RE.test(w), unlockAll: UNLOCKALL_DONE_RE.test(w) || MODEACC_DONE_RE.test(w), signinOff: SIGNINOFF_DONE_RE.test(w) && SIGNINOFF2_DONE_RE.test(w),
       vikGuard: VIK_QS_DONE_RE.test(w), vikBatchOff: BATCH_DONE_RE.test(w),
       bridgeV2: PM_BR_DONE_RE.test(w), promptSys: PM_F15_DONE_RE.test(w), modeOver: PM_F16_DONE_RE.test(w),
       nonceHook: PM_NONCE_DONE_RE.test(w), extNo14056: PM_NO14_DONE_RE.test(w) || NO14056_WARN_DONE_RE.test(w),
@@ -1205,10 +1276,12 @@ function describeRoot(st) {
     antiPoll: "updates=" + (m.updatesOff ? "OFF" : "on") + " hotAuto=" + (m.hotAutoOff ? "OFF" : "on") +
               " acMin=" + naText(["E3-autocheck-min-interval"], m.acMin30m ? "30m" : "1s") + " modelCfg=" + naText(["E4-model-config-throttle"], m.mcfg30m ? "30m" : "30s"),
     poll: "hotAuto=" + (w.hotAutoOff ? "OFF" : "on") + " sched10s=" + naText(["F2-sched-10s-off"], w.schedOff ? "OFF" : "on") +
-          " market=" + naText(["F3-marketplace-5m"], w.market6h ? "6h" : "5m") + " modelCfg=" + (w.poll10m ? "10m" : "10s") +
+          " market=" + naText(["F3-marketplace-5m"], w.market6h ? "6h" : "5m") + " modelCfg=" + ((w.poll10m || w.periodicFloor) ? "10m" : "10s") +
           " banner=" + naText(["F5-banner-60s"], w.banner10m ? "10m" : "60s"),
-    poll2: "sess=" + naText(["F11-session-poll-10m"], w.sess10m ? "10m" : "60s") + " term=" + (w.term10m ? "10m" : "60s") +
-           " presence=" + (w.pres30s ? "30s" : "2.5s"),
+    poll2: "sess=" + naText(["F11-session-poll-10m"], w.sess10m ? "10m" : "60s") + " term=" + ((w.term10m || w.periodicFloor) ? "10m" : "60s") +
+           " presence=" + (w.periodicFloor ? "10m" : (w.pres30s ? "30s" : "2.5s")) + (w.periodicFloor ? " floor=ALL" : ""),
+    net: "queue=" + (w.netQueue ? "6/merge/20s" : "off"),
+    unlock: "capsGate=" + naText(["F35-gate-all"], w.gateAll ? "ALLOWED" : "gated") + " modeLock=" + (w.unlockAll ? "OFF" : "on") + " signinReq=" + (w.signinOff ? "OFF" : "on"),
     viking: "endpoint=" + naText(["F9-viking-endpoint-off"], w.vikGuard ? "GUARD" : "on") + " batch=" + naText(["F10-viking-batch-off"], w.vikBatchOff ? "OFF" : "on"),
     prompts: "sys=" + (w.promptSys ? "EDITABLE" : "fixed") + " mode=" + naText(["F16-mode-override"], w.modeOver ? "EDITABLE" : "fixed") +
              " cfgChannel=" + (m.cqPrompts ? "ON" : "off") + " bridge=" + (w.bridgeV2 ? "v2" : "v1") +
@@ -1253,6 +1326,8 @@ function writeReport(list, dir) {
     L.push("  " + r.summary.antiPoll);
     L.push("  " + r.summary.poll);
     L.push("  " + r.summary.poll2);
+  L.push("  " + r.summary.net);
+  L.push("  " + r.summary.unlock);
     L.push("  " + r.summary.viking);
     L.push("  " + r.summary.prompts);
     L.push("  " + r.summary.devtools);

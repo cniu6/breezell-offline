@@ -691,7 +691,11 @@ function perRender(m) {
   }
   h += '<div class="row"><span class="k">断网重试保护</span><span class="vs"><span class="chip g">已开启</span>'
     + '<span class="mut">同一个网址连续失败后会自动往后等：5 秒 → 10 秒 → … 最长 10 分钟。等待期间一个请求都不发，所以断网了也不会疯狂重试</span></span></div>';
-  h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 在线状态 30 秒 · 应用市场 6 小时 · 插件自检和热更新 已关</span></span></div>';
+  h += '<div class="row"><span class="k">请求排队（防卡死）</span><span class="vs"><span class="chip g">已开启</span>'
+    + '<span class="mut">同时最多 6 个请求，多出来的排队而不是一起冲；一模一样的查询只发一次、结果共用；单个请求 20 秒没结果就直接断开，排太久的也会被丢掉，不会越堆越卡</span></span></div>';
+  h += '<div class="row"><span class="k">请求追踪</span><span class="vs"><span class="chip g">可查</span>'
+    + '<span class="mut">按 F12 打开控制台，敲 <code>BreezellOffline.netReport()</code> 就能看到哪些网址被挡、失败了几次、还有多久解除；敲 <code>BreezellOffline.netReset()</code> 立刻清零。排队统计在 <code>__bzlQReport()</code></span></span></div>';
+  h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 在线状态 10 分钟 · 应用市场 6 小时 · 插件自检和热更新 已关（后台任务统一下限 10 分钟）</span></span></div>';
   h += '<div class="row"><span class="k">必须联网才能用的</span><span class="vs"><span class="chip g">没有了</span>'
     + '<span class="mut">模型目录、倍率、会话记录都在本地内置；公告、云同步、价格刷新在离线时直接跳过，不会卡住也不会报错</span></span></div>';
   if (m.sys) h += '<div class="row"><span class="k">系统</span><span class="vs"><span class="mut">内存 空闲 '

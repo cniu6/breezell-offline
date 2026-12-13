@@ -25,7 +25,7 @@ function usage() {
 function statusText(st) {
   if (!st.exists) return "  (不存在)";
   var d = P.describeRoot(st), out = [], k;
-  var map = { mainApp: "main.app", workbench: "workbench", antiPoll: "anti-poll", poll: "poll", poll2: "poll2",
+  var map = { mainApp: "main.app", workbench: "workbench", antiPoll: "anti-poll", poll: "poll", poll2: "poll2", net: "net", unlock: "unlock",
     viking: "viking", prompts: "prompts", devtools: "devtools", browserBar: "toolbar", stream: "stream",
     extNoise: "extNoise", product: "product", builtin: "builtin", compat: "compat", breezell: "breezell", agentHost: "agentHost", checksum: "checksum" };
   for (k in map) if (d[k] !== undefined) out.push("  " + (map[k] + "            ").slice(0, 12) + d[k]);

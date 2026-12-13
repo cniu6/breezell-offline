@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 3.6.6 — 2026-12-13
+- **1.4.753 的轮询改成单点钳制（最低 10 分钟）**。753 把官方所有定时任务集中到 `breezellPeriodicWorkService.register(job)`，散落的 `setInterval` 全部消失（`2.5e3` 在文件里已经 0 次命中，所以 752 时代那批降频锚点必然失效）。新增补丁 `F34-periodic-floor`：在 `register` 入口把 `everyMs` 统一抬到 `Math.max(everyMs, 6e5)`，只豁免本地管家类任务（`hiddenWindow` / `storage.*` / `memory.*` / `memoryRelease`），throw 前钳制、不动官方语义。覆盖到的联网任务：`presence.beat` 15s、`agentTerminals` 60s、`modelConfig` 10s、`modelConfig.background` 2min、`browser.agentTabs` 60s、`accountPool.autoTest` 60s 等 → 全部 10 分钟。锚点用正则抓形参名（753 是 `i`、752 是 `o`），三根通用。
+- **并发闸门 `B6-net-queue`（防请求堆死）**：包一层 `fetch`——①同一 GET 在飞行中只发一次、结果共用（`merged`）；②同时最多 6 个，多出来的排队（`Q.cap=6`）；③每个请求自带 `AbortController`，20 秒没结果判 `bzl-offline:net-timeout` 直接断；④排队超 20 秒判 `bzl-offline:net-busy` 丢弃；⑤离线直接 `bzl-offline:net-offline` 本地短路。导出 `__bzlQReport()` / `__bzlQ` 便于排查。实测：12 个并发请求峰值 6、队列清空；同 URL 两次只打 1 次真请求；断网立即 reject；挂死请求 20.0s 断开。修掉一个自造 bug：队列初值写成 `q:0` 导致 `Q.q.push` 抛错、`queue` 字段还被 JSON 吞掉，已改为 `q:[]`。
+- **默认解锁（新增 5 条补丁，全部幂等软锚点）**：
+  - `F35-gate-all`：`capabilityService._gate(e)` 短路成 `{allowed:!0,plan:"offline"}` —— 超级记忆 / 自定义服务商 / 云遥测 / Myth 四个能力门一次性放开（Myth 原本就有 `gateMyth` 短路，这条兜住另外三个）。
+  - `F36-unlock-all`：`brt({access,known})` 恒 `!1` —— Entanglement / Teams 模式锁消失（753 形态）。
+  - `F37/F38-signin-off`：两处 `_requireSignedIn()` 短路 —— 插件权限申请、插件市场浏览/安装不再强制登录。锚点用正则吃错误构造器标识（753 = `Ep/o3`，752 = `kp/o6`）。
+  - `F39-mode-access-unlock`：`*.modeAccess?.entanglement ?? {enforced:!1,unlocked:!0,assistCount:0,...}` → 恒 `{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5}` —— 1.4.7 / 1.4.752 / 1.4.753 三版本同形，模式准入数据源直接就是「已解锁」。
+- **面板性能页新增两行**：「请求排队（防卡死）」（6 个并发 / 相同查询合并 / 20 秒断开 / 排太久丢弃）与「请求追踪」（F12 控制台 `BreezellOffline.netReport()` 看被挡网址与解除倒计时、`netReset()` 清零、`__bzlQReport()` 看排队统计）；「官方那些后台请求」文案同步成 `在线状态 10 分钟 …（后台任务统一下限 10 分钟）`。状态报告新增 `unlock` 一行（`capsGate` / `modeLock` / `signinReq`）。
+- `F12-terminal-poll-10m` 改为软锚点（753 已无该锚点，报错噪音去掉）。
+- 验证（三根全绿，`checksum OK`）：`unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`poll2 term=10m presence=10m floor=ALL`、`net queue=6/merge/20s`；753 与 752 均 `floor=ALL`，安装目录（1.4.7 基线）无该服务故 `presence=30s`。
+- 产物：breezell-offline-3.6.6.vsix 253,930 B / 21 entries / sha256 `1a06bb7bd2d1635b75bf3272cf0625209055b614cb2e3001a51cb0b8b04e25f6`。
+- README 性能页截图按 3.6.6 重拍（`docs/img/03-panel-offline.png`）。
+
 ## 3.6.5 — 2026-12-13
 - **适配 Breezell 1.4.753（热更新）**。这一版官方把主进程代码从 `out/main.app.js`（只剩 100 KB 引导壳）挪到了 `out/main.electron.js`（3.6 MB 真身）：补丁器现在两个文件都看，**只对真正含主进程锚点的那份打**（判断依据：文件里有没有 `hasSuperMemory`），所以 1.4.753 的能力解锁、Image Studio、关更新、关热更新自检全部命中。`inspectRoot` / `restoreRoot` / 备份清单也一并带上新文件名。
 - **修一个致命转义 bug（我上一版引入的）**：桥里的断网闸门成员 `netGuard` 那条正则 `/^https?:\/\/([^\/]+)/` 在源码里少写了一层反斜杠，编译进目标文件后变成 `/^https?://([^/]+)/`——正则提前在 `//` 处闭合，整份 workbench 语法预检报 `Unexpected token '^'` 而不写盘。因为 1.4.752 的桥早就打过了（走"已打过"分支），这个 bug 一直没暴露；**1.4.753 是全新构建、第一次打桥就撞上**，于是 workbench 什么都没写进去。现已按 `\\/` 双写修好，独立闸门（B5）与桥内闸门（B3）都验过。
@@ -61,6 +75,20 @@
 ## 3.5.2 — 2026-12-11
 - 官方热更新 **1.4.743**（sha256 `2001fec39f19cb01d2415bd7b872c914180b3f12d4b3471de9b9abff80f83e15`，38,805,874 B，base 1.4.7）自动跟进到位；`BREEZELL_SUPPORTED = "1.4.743"`。
 - 三处结构变化：①capability 对象新增 `hasMyth:!1` → 三个 caps 正则放宽 + `capsProOf()` 写 `hasMyth:!0`；②缓存 token 视图变量由 `\w` 变 `# CHANGELOG
+
+## 3.6.6 — 2026-12-13
+- **1.4.753 的轮询改成单点钳制（最低 10 分钟）**。753 把官方所有定时任务集中到 `breezellPeriodicWorkService.register(job)`，散落的 `setInterval` 全部消失（`2.5e3` 在文件里已经 0 次命中，所以 752 时代那批降频锚点必然失效）。新增补丁 `F34-periodic-floor`：在 `register` 入口把 `everyMs` 统一抬到 `Math.max(everyMs, 6e5)`，只豁免本地管家类任务（`hiddenWindow` / `storage.*` / `memory.*` / `memoryRelease`），throw 前钳制、不动官方语义。覆盖到的联网任务：`presence.beat` 15s、`agentTerminals` 60s、`modelConfig` 10s、`modelConfig.background` 2min、`browser.agentTabs` 60s、`accountPool.autoTest` 60s 等 → 全部 10 分钟。锚点用正则抓形参名（753 是 `i`、752 是 `o`），三根通用。
+- **并发闸门 `B6-net-queue`（防请求堆死）**：包一层 `fetch`——①同一 GET 在飞行中只发一次、结果共用（`merged`）；②同时最多 6 个，多出来的排队（`Q.cap=6`）；③每个请求自带 `AbortController`，20 秒没结果判 `bzl-offline:net-timeout` 直接断；④排队超 20 秒判 `bzl-offline:net-busy` 丢弃；⑤离线直接 `bzl-offline:net-offline` 本地短路。导出 `__bzlQReport()` / `__bzlQ` 便于排查。实测：12 个并发请求峰值 6、队列清空；同 URL 两次只打 1 次真请求；断网立即 reject；挂死请求 20.0s 断开。修掉一个自造 bug：队列初值写成 `q:0` 导致 `Q.q.push` 抛错、`queue` 字段还被 JSON 吞掉，已改为 `q:[]`。
+- **默认解锁（新增 5 条补丁，全部幂等软锚点）**：
+  - `F35-gate-all`：`capabilityService._gate(e)` 短路成 `{allowed:!0,plan:"offline"}` —— 超级记忆 / 自定义服务商 / 云遥测 / Myth 四个能力门一次性放开（Myth 原本就有 `gateMyth` 短路，这条兜住另外三个）。
+  - `F36-unlock-all`：`brt({access,known})` 恒 `!1` —— Entanglement / Teams 模式锁消失（753 形态）。
+  - `F37/F38-signin-off`：两处 `_requireSignedIn()` 短路 —— 插件权限申请、插件市场浏览/安装不再强制登录。锚点用正则吃错误构造器标识（753 = `Ep/o3`，752 = `kp/o6`）。
+  - `F39-mode-access-unlock`：`*.modeAccess?.entanglement ?? {enforced:!1,unlocked:!0,assistCount:0,...}` → 恒 `{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5}` —— 1.4.7 / 1.4.752 / 1.4.753 三版本同形，模式准入数据源直接就是「已解锁」。
+- **面板性能页新增两行**：「请求排队（防卡死）」（6 个并发 / 相同查询合并 / 20 秒断开 / 排太久丢弃）与「请求追踪」（F12 控制台 `BreezellOffline.netReport()` 看被挡网址与解除倒计时、`netReset()` 清零、`__bzlQReport()` 看排队统计）；「官方那些后台请求」文案同步成 `在线状态 10 分钟 …（后台任务统一下限 10 分钟）`。状态报告新增 `unlock` 一行（`capsGate` / `modeLock` / `signinReq`）。
+- `F12-terminal-poll-10m` 改为软锚点（753 已无该锚点，报错噪音去掉）。
+- 验证（三根全绿，`checksum OK`）：`unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`poll2 term=10m presence=10m floor=ALL`、`net queue=6/merge/20s`；753 与 752 均 `floor=ALL`，安装目录（1.4.7 基线）无该服务故 `presence=30s`。
+- 产物：breezell-offline-3.6.6.vsix 253,930 B / 21 entries / sha256 `1a06bb7bd2d1635b75bf3272cf0625209055b614cb2e3001a51cb0b8b04e25f6`。
+- README 性能页截图按 3.6.6 重拍（`docs/img/03-panel-offline.png`）。
 
 > ⚠️ **已废弃 / 请勿使用：3.5.0（commit `952ad91`）**
 > 该版本把控制台改成了 Breezell 独立插件窗口（window 插件），用户反馈体验有问题，已全部撤回。
