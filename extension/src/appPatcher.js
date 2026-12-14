@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.7";
+const VERSION = "3.6.8";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.753";
 const MARK = "/*bzl-offline:v1*/";
@@ -136,8 +136,15 @@ const PM_CQ_DONE_RE = /case"readOps"/;
 /* nonce 抓钩：跨版本兼容。不同构建里 T 的右值变量名会变（1.4.35 是 E，1.4.31/1.4.34 是 v），
  * 但 `,T=<x>.trim()||"NO_AUTHENTICATED_INTERNAL_NONCE",` 这一声明的形状稳定。 */
 const PM_NONCE_ANCHOR_RE = /,([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)\??\.trim\(\)\|\|"NO_AUTHENTICATED_INTERNAL_NONCE",/;
-const PM_NONCE_TAIL = '_bzlN=void(globalThis.BreezellOffline&&globalThis.BreezellOffline.pNonce?globalThis.BreezellOffline.pNonce($T,F,l):0),';
-const PM_NONCE_DONE_RE = /,_bzlN=void\(globalThis\.BreezellOffline&&globalThis\.BreezellOffline\.pNonce\?/;
+/* 3.6.8：tail 原先把 `F,l` 硬编码成「section 生成器 + directoryStr」，在 1.4.753 里 F 是同一 let 声明表里
+ * 稍后才初始化的 const 箭头函数 → 每次生成系统提示词都抛
+ * `ReferenceError: Cannot access 'F' before initialization`（记忆/聊天全挂）。
+ * 改为：只引用锚点捕获的 nonce 变量（已初始化），mode/chatMode 由 find() 从同一条 let 里反查，
+ * 整段再套 try/catch —— 任何版本里取错变量也只丢面板展示，绝不再炸提示词构建。 */
+const PM_NONCE_TAIL = '_bzlN=void(function(){try{var _o=globalThis.BreezellOffline;if(_o&&_o.pNonce)_o.pNonce(__BZL_NONCE__,__BZL_MODE__,__BZL_CHAT__)}catch(_e){}})(),';
+const PM_NONCE_DONE_RE = /,_bzlN=void\(function\(\)\{try\{var _o=globalThis\.BreezellOffline;if\(_o&&_o\.pNonce\)/;
+const PM_NONCE_OLD_RE = /,_bzlN=void\(globalThis\.BreezellOffline&&globalThis\.BreezellOffline\.pNonce\?globalThis\.BreezellOffline\.pNonce\(([A-Za-z_$][\w$]*),[^)]*\):0\),/;
+const PM_NONCE_MODE_RE = /([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)==="entanglement"/;
 /* --- v2.2.0: DevTools（F12）解锁 ---
  * 官方门禁链路：远端 /api/editor-client-config 的 enableDevTools -> workbench Xss.refresh() -> this.b
  *   -> isAllowed() -> 主进程 setDevToolsAllowed(!!x) -> 策略 getter -> toggleDevTools 的 if(bw())
@@ -618,10 +625,23 @@ function patchesWorkbench() {
       } }
     ,{ id: "F18-nonce-capture", desc: "会话 nonce 落盘(pNonce) -> 面板可见",
       replacement: PM_NONCE_TAIL, doneRe: PM_NONCE_DONE_RE,
-      find: function (s) { var m = PM_NONCE_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[0], m[1]] } : null; },
+      find: function (s) {
+        var o = PM_NONCE_OLD_RE.exec(s), at = -1, nonce = "", prefix = "";
+        if (o) { at = o.index; nonce = o[1]; prefix = ","; }          /* 旧（会炸的）注入块：原地换掉（吃掉的前导逗号补回） */
+        else {
+          var m = PM_NONCE_ANCHOR_RE.exec(s);
+          if (!m) return null;
+          at = m.index; nonce = m[1]; prefix = m[0];
+        }
+        var win = s.slice(Math.max(0, at - 700), at), mo = PM_NONCE_MODE_RE.exec(win), mode = '""', chat = '""';
+        if (mo) { mode = mo[1]; chat = mo[2]; }
+        var len = o ? o[0].length : prefix.length;
+        return { start: at, end: at + len, v: [prefix, nonce, mode, chat] };
+      },
       render: function (rep, loc) {
         var v = loc.v || [];
-        return String(v[0] || "") + rep.split("$T").join(String(v[1] || ""));
+        return String(v[0] || "") + rep.split("__BZL_NONCE__").join(String(v[1] || "NO_AUTHENTICATED_INTERNAL_NONCE"))
+          .split("__BZL_MODE__").join(String(v[2] || '""')).split("__BZL_CHAT__").join(String(v[3] || '""'));
       } }
     ,{ id: "F19-devtools-unlock", desc: "DevTools 门禁 isAllowed() -> 恒 true (F12 可用)",
       replacement: PM_DT_ALLOW_ON, doneRe: PM_DT_ALLOW_DONE_RE,

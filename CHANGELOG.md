@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 3.6.8 — 2026-12-14
+- **修掉「获取记忆 / 聊天必炸」的真凶：我们自己的 nonce 注入把 `F` 用在了声明之前**。用户报「获取记忆」弹 `Error ReferenceError / Cannot access 'F' before initialization`，并说很久前真断网也遇到过。CDP 挂在 `Debugger.setPauseOnExceptions=all` 上复现后拿到确切栈：
+  `ReferenceError: Cannot access 'F' before initialization at Nws (workbench.desktop.main.js:897:860)`，调用方 `HE._generateChatMessagesSystemMessage` —— 也就是**每次拼系统提示词都必炸**，记忆召回只是最先撞上的一步。
+- 根因（`F18-nonce-capture` 的旧 tail）：注入片段落在同一个 `let` 声明表里，写成
+  `…,N=w?.trim()||"NO_AUTHENTICATED_INTERNAL_NONCE",_bzlN=void(…pNonce(N,F,l):0),F=(je,Ee)=>xas(…),…`
+  —— 753 把「模式名」和「section 生成器」换了位置，`F` 成了**同一条 `let` 里稍后才初始化的箭头函数**，于是在初始化前读它就是 TDZ 抛错；`l` 在 753 是 `directoryStr`（不是 chatMode），参数也错位。752 恰好是 `M=nonce, F=mode, l=chatMode`，所以从来没暴露。
+- 修法（版本无关）：tail 不再硬编码 `F,l`，只引用锚点正则捕获到的 nonce 变量（必定已初始化），mode / chatMode 由 `find()` 在注入点往前 700 字符里用 `([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)==="entanglement"` 反查；整段套 `try{…}catch(_e){}`，任何版本里取错变量也只丢面板展示，**绝不再让提示词构建失败**。新 tail：`_bzlN=void(function(){try{var _o=globalThis.BreezellOffline;if(_o&&_o.pNonce)_o.pNonce(<NONCE>,<MODE>,<CHAT>)}catch(_e){}})(),`。
+- 加了**旧块自动迁移**：`F18` 的 `find()` 先用 `PM_NONCE_OLD_RE` 匹配那条会炸的旧 tail（连同前导逗号一起吃掉再补回），命中就原地换成新写法；只有找不到旧块时才回退到锚点插入。`doneRe` 只认新写法，所以已在位的旧块不会因为「已打过」被跳过。
+- 三根一次修好（`hot-runtime\1.4.753-edb02ed678f1` / `hot-runtime\1.4.752-dc3813f3a03b` / 安装目录 `resources\app`），每次写盘都过 `node --check` 语法预检；写完用 `appPatcher.syncChecksum(root,[])` 同步 `product.json` 里的 workbench sha（三根都回「校验和已最新」）。
+- 顺带消失的噪音：注入炸掉后控制台里那串 `SyntaxError: Unexpected token 'C', "Cannot acc"… is not valid JSON`（错误文本被下游当 JSON 解）不再出现。
+- 实机验证：重启 Breezell（带 `--remote-debugging-port=9222`）后发「recall memory test」→ **没有任何 ReferenceError**，记忆链路正常返回：`本轮没有使用记忆` → `Codebase Exploring 1 search` → `Breezell Recalling memories` → `Worked for 1m 11s, 4 searches` → 「记忆召回正常。查到与你当前项目直接相关的记录如下：…」；`__bzlQReport()` = `{cap:6,cur:0,peak:6,queue:0,merged:0,timeouts:0,busy:0,blocked:0,calls:35}`、`BreezellOffline.__lastNonce` 已抓到、`onLine:true`。
+- 复现手法沉淀（以后「面板报错看不到栈」直接照抄）：`%TEMP%\_cdp_exc.js <消息文本> <秒数>` —— 连 `http://127.0.0.1:9222/json` 里的 page target，`Runtime.enable` + `Debugger.enable` + `Debugger.setPauseOnExceptions{state:"all"}`，再 DOM 定位 `Ask Breezell` 旁的 contenteditable 发 `Input.dispatchMouseEvent` / `Input.insertText` / `Enter`，把每个 `Debugger.paused` 的 `callFrames`（函数名 + url:line:col + 异常描述）落 `%TEMP%\_cdp_exc.txt` 并自动 `Debugger.resume`。配套 `%TEMP%\_cdp_eval.js <表达式> [截图路径]` 读页面文本 / 截图 / 取 `__bzlQReport()`。PowerShell 版 WebSocket 客户端不可靠（`ReceiveAsync` 的 Task 会 fault），用 node + `ws`。
+- 版本三处 bump 3.6.8（`package.json` / `appPatcher.js` 的 `VERSION` / `extension.vsixmanifest` 的 `Identity` 与 `PackageManifest`）。
+- 产物：breezell-offline-3.6.8.vsix 256,167 B / 21 entries / sha256 `85420feba8e18336102d5a2263d81b14118b4a4dc24d748a90cf800268b80c6d`。
+
 ## 3.6.7 — 2026-12-13
 - **面板里「重新打补丁」不再是个死按钮：点一下弹命令行窗口，自动 关掉 Breezell → 注入 → 再启动**。1.4.51 起扩展宿主被官方写保护（`a plugin may not reach …`），插件进程自己改不了 `resources\app` 与 hot-runtime，以前只能在面板里显示一行「把这条命令复制到外部终端跑」——现在这行命令由插件替你执行：
   - 生成 `%TEMP%\breezell-offline-inject.cmd`，内容顺序为 `chcp 65001` → `taskkill /IM Breezell.exe /F`（写保护锁在运行中的 Breezell 上，必须先把进程干掉）→ `timeout /t 3` → `set ELECTRON_RUN_AS_NODE=1` + `<Breezell.exe> patchCli.js apply` → **`set ELECTRON_RUN_AS_NODE=` 清掉** → 失败时若 `where node` 成功则用 `node` 兜底再跑一次 → `start "" <Breezell.exe>` → `pause`。
