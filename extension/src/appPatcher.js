@@ -4,10 +4,10 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.9";
+const VERSION = "3.6.10";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.756";
-const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756"];
+const BREEZELL_SUPPORTED = "1.4.757";
+const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757"];
 function isBreezellSupported(v) { return BREEZELL_SUPPORTED_LIST.indexOf(String(v || "")) >= 0; }
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
