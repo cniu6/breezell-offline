@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 3.6.9 — 2026-12-16
+- **1.4.756 热更新适配**。官方 `current.json` 切到 `1.4.756-32d1921b36c0`（workbench 29,836,914 B，基线仍是 1.4.7）。68 条补丁定义原样跑过 756，结果与 1.4.753 一致：命中 40 条（含已打过）、本版本无锚点自动跳过 26 条（A2-send-gate-off、E3-autocheck-min-interval、E4-model-config-throttle、F33-mode-access-off、F2-sched-10s-off、F3-marketplace-5m、F4-model-config-10s、F5-banner-60s、F6-gate30、F7-gate120、F8-ext-autocheck-off、F9-viking-endpoint-off、F10-viking-batch-off、F11-session-poll-10m、F12-terminal-poll-10m、F13-presence-poll-30s、F36-unlock-all、F14-viking-query-guard、F16-mode-override、F17-suppress-14056、F21-titlebar-fallback、F22-stream-firstbyte、F23-stream-text、B3c-bridge-psys-merge、F30-cloud-section-strip、D2-agenthost-gate-off）、按用户要求硬停用 2 条（H3-prompt-capture、F29-prompt-sniff，不注入）；`unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`net queue=6/merge/20s`、`poll2 term=10m presence=10m floor=ALL`、`prompts sys=EDITABLE cfgChannel=ON bridge=v2 nonce=HOOK`、`devtools f12=FORCED`、`builtin=OK seti=OK`、`checksum OK`。
+- **F34 周期任务下限在 756 继续生效**：`register(i)` 单点钳制命中（形参仍是 `i`，正则兼容），生命周期 18 个 job id 全部压到 600000ms（`hiddenWindow`、`storage.*`、`memory.*` 保留原值）；756 的 `presence.beat` 从官方 2.5s 变成 10 分钟。
+- **F18 nonce 注入在 756 又换了变量顺序，但 3.6.8 的版本无关写法直接通过**：756 是 `L=P==="agent",F=x?.trim()||"NO_AUTHENTICATED_INTERNAL_NONCE",_bzlN=void(...pNonce(F,P,d))...,z=(ze,Me)=>Zbs(E,ze,Me,{modelId:h||"not specified",nonce:F},T)` —— nonce 变量 `F` 在 hook 之前已初始化，mode 由 `P=d==="entanglement"` 反查到，chatMode 用参数 `d`；实机 `BreezellOffline.__lastNonce` 有值（`00479365-5095-46b4-8d2d-e72b83893be3`），没有 `Cannot access 'F'` 之类 TDZ。
+- **适配声明改成多版本列表**：`BREEZELL_SUPPORTED = "1.4.756"`，新增 `BREEZELL_SUPPORTED_LIST = ["1.4.753","1.4.756"]` 与 `isBreezellSupported(v)`，CLI 的 `versionOk` 改走这个判定（753/756 都显示 `(supported)`，其它版本显示 `(untested, built for 1.4.753/1.4.756)`）。
+- **桥内版本烘焙坑**：756 第一次 apply 是用 3.6.8 的 CLI 跑的，写进 workbench 的 `BreezellOffline` 桥里 `version:"3.6.8"` 是 P.VERSION 在补丁渲染时烘进去的字符串，换装扩展不会改它；要用新版本 CLI 再跑一次 apply（`B4-bridge-version` 会把桥内 version 对齐到 `"3.6.9"` 并同步 `product.json` 校验和），重启后 `BreezellOffline.version === "3.6.9"`。
+- 实机验证（1.4.756 + 3.6.9）：重启带 `--remote-debugging-port=9222` → 桥 `version:"3.6.9"`、`__bzlQReport()={cap:6,cur:0,peak:6,queue:0,merged:0,timeouts:0,busy:0,blocked:0,calls:31}`；发「recall memory test v369」→ 面板「注入 1 条记忆（0 常驻，1 相关）」→ `Worked for 1m 51s, 1 search` → 回复「没找到包含 v369 的记忆。」，全程无 ReferenceError / 无 `Cannot access 'F'`。
+- 附带观察（1.4.756 自身、非本次改动引入）：控制台有 `TypeError: Failed to resolve module specifier 'ai-tokenizer'` 的 promiseRejection（token 估算模块解析失败，被吞掉不影响对话）、以及缺失工作区文件 ENOENT；不影响补丁功能。
+- 产物 `breezell-offline-3.6.9.vsix` 256,248 B / 21 entries / sha256 `9399b53ec27d486445b8924e8009967fdd3494e00ac24c76038ef277d5f62152`；装机 `local.breezell-offline-3.6.9`（19 文件 766,188 B）。
+
 ## 3.6.8 — 2026-12-14
 - **修掉「获取记忆 / 聊天必炸」的真凶：我们自己的 nonce 注入把 `F` 用在了声明之前**。用户报「获取记忆」弹 `Error ReferenceError / Cannot access 'F' before initialization`，并说很久前真断网也遇到过。CDP 挂在 `Debugger.setPauseOnExceptions=all` 上复现后拿到确切栈：
   `ReferenceError: Cannot access 'F' before initialization at Nws (workbench.desktop.main.js:897:860)`，调用方 `HE._generateChatMessagesSystemMessage` —— 也就是**每次拼系统提示词都必炸**，记忆召回只是最先撞上的一步。

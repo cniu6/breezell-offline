@@ -4,9 +4,11 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.8";
+const VERSION = "3.6.9";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.753";
+const BREEZELL_SUPPORTED = "1.4.756";
+const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756"];
+function isBreezellSupported(v) { return BREEZELL_SUPPORTED_LIST.indexOf(String(v || "")) >= 0; }
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -1259,7 +1261,7 @@ function inspectRootUncached(root) {
   } catch (e) { out.state.checksum = { error: String(e && e.message) }; }
   var _ptxt = read(prod);
   var _pver = (new RegExp('"breezellVersion"\\s*:\\s*"([^"]+)"').exec(_ptxt) || [])[1] || "";
-  try { out.state.product = { controlUrlOff: _ptxt.indexOf(CTRL_OFF) >= 0, breezellVersion: _pver, supported: BREEZELL_SUPPORTED, versionOk: _pver === BREEZELL_SUPPORTED }; }
+  try { out.state.product = { controlUrlOff: _ptxt.indexOf(CTRL_OFF) >= 0, breezellVersion: _pver, supported: BREEZELL_SUPPORTED, supportedList: BREEZELL_SUPPORTED_LIST.join("/"), versionOk: isBreezellSupported(_pver) }; }
   catch (e) { out.state.product = { error: String(e && e.message) }; }
   /* 内建扩展完整性：extensions 目录条目数 + theme-seti 是否在
      （历史事故：旧版清理穿过 junction 把安装目录该目录清空 -> 文件图标主题消失） */
@@ -1312,7 +1314,7 @@ function describeRoot(st) {
     stream: "stream=" + naText(["F22-stream-firstbyte", "F23-stream-text"], w.streamTmo ? "TUNABLE" : "fixed"),
     extNoise: "no14056=" + naText(["F17-suppress-14056"], w.extNo14056 ? "OFF" : "on"),
     product: "controlUrl=" + (pd.controlUrlOff ? "OFF" : "on"),
-    breezell: "breezell=" + (pd.breezellVersion || "?") + (pd.versionOk ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED + ")"),
+    breezell: "breezell=" + (pd.breezellVersion || "?") + (pd.versionOk ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED_LIST.join("/") + ")"),
     builtin: defaultBuiltinText(st.state.builtin),
     agentHost: "caps=" + (ag.capsPro ? "PRO" : "off") + " gate=" + naText(["D2-agenthost-gate-off"], ag.gateOff ? "OFF" : "on") +
                " tokenView=" + (ag.tokenViewPro ? "PRO" : "raw"),

@@ -2,9 +2,10 @@
 
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
-> 当前适配：**Breezell 1.4.753（热更新，安装基线 1.4.7）**
-> 扩展版本：**3.6.8** ｜ 补丁定义：**68 条**（主进程 13 · 界面 50 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
+> 当前适配：**Breezell 1.4.756（热更新，安装基线 1.4.7；同时兼容 1.4.753）**
+> 扩展版本：**3.6.9** ｜ 补丁定义：**68 条**（主进程 13 · 界面 50 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
 > ｜ 3.6.8 修掉 3.6.6 引入的 `Cannot access 'F' before initialization`（nonce 注入在 1.4.753 里读了稍后才初始化的 `let F`，导致每次拼系统提示词必炸、记忆召回直接报错）；旧注入块会被 `F18` 自动原地换新，不需要手改运行时。
+> ｜ 3.6.9：适配 1.4.756 热更新（F34 周期下限/F18 nonce/F35 门控等锚点原样命中，实测记忆召回正常）；支持版本列表改为 1.4.753/1.4.756，换版后需用新 CLI 再跑一次 apply 以对齐桥内版本号。
 >
 > 控制台已完整迁入 **自写的 Breezell Box 空间 frame**（`pages/console.html`，10 页签完整面板）：在 Box 顶部空间切换器选择「离线补丁控制台」进入，**这是唯一入口**——侧栏、Ctrl+J 面板区、状态栏、VS Code 编辑器页签等其余入口已全部移除，不再依赖官方原生 blocks 内容。
 
@@ -140,7 +141,7 @@ node tools\pack-vsix.js
 2. `extension/package.json` → `version`
 3. `extension.vsixmanifest` → `PackageManifest` / `Identity` 两处 `Version`
 
-换 Breezell 版本时额外改一处：`appPatcher.js` 的 `BREEZELL_SUPPORTED`（面板角标与 CLI 输出用它判断"是否官方声明适配"）。
+换 Breezell 版本时额外改两处：`appPatcher.js` 的 `BREEZELL_SUPPORTED` 与 `BREEZELL_SUPPORTED_LIST`（面板角标与 CLI 输出用 `isBreezellSupported(v)` 判断"是否官方声明适配"）。换版后还要用新版 CLI 再 apply 一次，否则桥内 `version` 会停在旧值。
 
 ### 4.1 从工作副本同步进仓库
 
