@@ -950,12 +950,14 @@ function compatOwners() {
       if (id.indexOf("breezell-offline") >= 0) continue;
       var pj = ex.packageJSON || {};
       var nm = String(pj.displayName || pj.name || id);
-      if (/breezell/i.test(id + " " + nm) || /purge|破甲|净化/i.test(id + " " + nm)) {
-        cands.push({ id: id, name: nm, ver: String(pj.version || ""), dir: ex.extensionPath });
-      }
+      /* 3.6.11：所有扩展都作为候选（名字里不含 breezell/purge 的插件也可能撞车），
+         关键插件排前面优先扫；是否真撞车由下面的严格标记判定决定，避免误报。 */
+      var prio = (/breezell/i.test(id + " " + nm) || /purge|破甲|净化/i.test(id + " " + nm)) ? 0 : 1;
+      cands.push({ id: id, name: nm, ver: String(pj.version || ""), dir: ex.extensionPath, prio: prio });
     }
+    cands.sort(function (a, b) { return a.prio - b.prio; });
     var files = 0;
-    for (i = 0; i < cands.length && files < 40; i++) {
+    for (i = 0; i < cands.length && files < 100; i++) {
       var c = cands[i], dir = c.dir, list = [];
       try { list = fs.readdirSync(dir).filter(function (f) { return /\.(js|cjs|mjs)$/.test(f); }); } catch (e) { list = []; }
       var probes = [];
@@ -1011,7 +1013,10 @@ function buildState(force) {
       if (!(st.state.mainApp || {}).capsPro) allOk = false;
       if (!(st.state.workbench || {}).gateShort) allOk = false;
     }
-    rows.push({ label: list[i].label, root: list[i].root, exists: st.exists, ok: ok, items: items, breezell: ((st.state.product || {}).breezellVersion || ""), versionOk: !!(st.state.product || {}).versionOk });
+    var _bv = String((st.state.product || {}).breezellVersion || "");
+    /* 3.6.11：支持判定实时算，不用磁盘 inspect 缓存里的旧 versionOk（加新版本后缓存会误导成 untested） */
+    var _vok = !!_bv && P.BREEZELL_SUPPORTED_LIST.indexOf(_bv) >= 0;
+    rows.push({ label: list[i].label, root: list[i].root, exists: st.exists, ok: ok, items: items, breezell: _bv, versionOk: _vok });
   }
   var c = readCfg();
   var logTail = "";

@@ -4,10 +4,10 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.10";
+const VERSION = "3.6.11";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.757";
-const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757"];
+const BREEZELL_SUPPORTED = "1.4.763";
+const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757", "1.4.763"];
 function isBreezellSupported(v) { return BREEZELL_SUPPORTED_LIST.indexOf(String(v || "")) >= 0; }
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
@@ -196,6 +196,14 @@ const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\
 /* 老版本（<=1.4.7 / 1.4.743）已有 bzl-offline:caps 短路对象但缺 hasMyth。
    doneRe 要求 hasMyth:!0 后它们会被判「未打」，而原锚点已被替换 → find 必须兼容旧短路对象就地升级。 */
 const PM_B2_V3_LEGACY_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\/\{[^}]*hasSuperMemory:!0[^}]*\}\}/;
+/* 1.4.763：capabilityService 重写为 _readIdentity/_readCaps，getCapabilities 不再读 _getBackendAndToken */
+const PM_B2_763_RE = /async getCapabilities\(\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);return \1\?this\._readCaps\(\1\):([A-Za-z_$][\w$]*)\}/;
+/* 1.4.763：短路成不依赖任何局部对象名的 pro 能力视图（旧版 PM_B2_V3_ON 里的 ...OCi 在 763 不存在） */
+const PM_B2_763_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
+/* 1.4.763：构造器去掉 authenticationService=s 赋值，注入点挪到 productService=r; 之后 */
+const PM_B3_763_RE = /constructor\(e,t,([A-Za-z_$][\w$]*),r,s\)\{super\(\);this\.settingsService=t;this\.logService=\1;this\.productService=r;/;
+/* 1.4.763：_gate 改读 _readIdentity()（不再是 _getBackendAndToken 解构） */
+const PM_GATE_763_RE = /async _gate\(e\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);/;
 /* 1.4.752 模式解锁：下拉数据源 t7l 本就含全部 8 模式（normal/plan/analyze/agent/entanglement/agent_teams/dark_selene/myth），
    真正的锁只在两处 gate：myth -> gateMyth()/_gate("my") 读 hasMyth；entanglement/agent_teams -> Gnt(access)。
    B2 短路对象带 hasMyth:!0；F30/F31 直接短路两处 gate，保证所有模式默认可用。 */
@@ -332,11 +340,16 @@ const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{if\(!\(\1\.everyMs>0\)\)throw new
 const GATEALL_ANCHOR = 'async _gate(e){let{backend:t,token:n}=await this._getBackendAndToken();';
 const GATEALL_ON = 'async _gate(e){return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};let{backend:t,token:n}=await this._getBackendAndToken();';
 const GATEALL_DONE_RE = /async _gate\(e\)\{return\/\*bzl-offline:gate-all\*\/\{allowed:!0,reason:"ok",plan:"offline"\};/;
+/* 能力门两种形态：老版 _getBackendAndToken 解构 / 763 的 _readIdentity；统一在函数体开头插 return */
+const GATEALL_ANY_RE = /async _gate\(e\)\{let(?:\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\)| [A-Za-z_$][\w$]*=await this\._readIdentity\(\));/;
+const GATEALL_RET = 'return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};';
 
 /* 默认解锁：Entanglement / Teams 模式锁由 brt({access,known}) 判定，恒 false 即全部可选 */
 const UNLOCKALL_ANCHOR = 'function brt({access:o,known:i}){return!i||o===null||o.enforced&&!o.unlocked}';
 const UNLOCKALL_ON = 'function brt({access:o,known:i}){return/*bzl-offline:unlock-all*/!1}';
-const UNLOCKALL_DONE_RE = /function brt\(\{access:o,known:i\}\)\{return\/\*bzl-offline:unlock-all\*\/!1\}/;
+/* 各版本压缩器给模式锁函数的命名不同（1.4.753=brt、1.4.763=adt），用正则抓名字 */
+const UNLOCKALL_ANCHOR_RE = /function ([A-Za-z_$][\w$]*)\(\{access:o,known:i\}\)\{return!i\|\|o===null\|\|o\.enforced&&!o\.unlocked\}/;
+const UNLOCKALL_DONE_RE = /bzl-offline:unlock-all/;
 
 /* 默认解锁：插件权限/市场等 9 处 _requireSignedIn 不再强求登录 */
 const SIGNINOFF_ANCHOR = 'async _requireSignedIn(){if(!await this.isSignedIn())throw Ep("BreezellNotSignedIn","Sign in to Breezell to use plugins.")}';
@@ -352,6 +365,9 @@ const SIGNINOFF2_ANCHOR_RE = /async _requireSignedIn\(\)\{if\(!await this\._host
 const MODEACC_ANCHOR_RE = /\w+\.modeAccess\?\.entanglement\?\?\{enforced:!1,unlocked:!0,source:null,assistCount:0,requiredAssists:5\}/;
 const MODEACC_ON = '{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5}';
 const MODEACC_DONE_RE = /\{enforced:!1,unlocked:!0,source:"offline",assistCount:5,requiredAssists:5\}/;
+/* 1.4.763：准入数据改从 entanglementAccess 15s 轮询，钳到 10 分钟（其余后台任务统一下限 10 分钟） */
+const MODEPOLL_763_RE = /"entanglementAccess",15e3,/;
+const MODEPOLL_763_DONE_RE = /"entanglementAccess",6e5,/;
 
 const BRIDGE = '(function(s,mp){try{var g=globalThis,ch=null;try{ch=mp.getChannel("breezell-channel-capability")}catch(_c){}g.BreezellOffline=Object.assign(g.BreezellOffline||{},{version:"' + VERSION + '"'
   + ',settingsOf:function(a){try{return s.state.settingsOfProvider[a]}catch(e){return null}}'
@@ -396,7 +412,7 @@ function patchesMainApp() {
     { id: "A1-caps-default-pro", desc: "capabilityManager 归一化 null 分支 -> pro",
       replacement: "", doneRe: CAPS_DONE_RE,
       validate: function (t) { return CAPS_DEF_RE3.test(t); },
-      find: function (s) { var m = CAPS_DEF_RE3.exec(s); if (!m) return null; if (s.charAt(m.index - 1) !== ":") return null; return { start: m.index, end: m.index + m[0].length, v: [m[0]] }; },
+      find: function (s) { var m = CAPS_DEF_RE3.exec(s); if (!m) return null; var pc = s.charAt(m.index - 1); if (pc !== ":" && pc !== "(") return null; return { start: m.index, end: m.index + m[0].length, v: [m[0]] }; },
       render: function (rep, loc) { return capsProOf((loc.v || [])[0]); } },
     { id: "A2-send-gate-off", desc: "发消息前订阅门 -> 短路",
       replacement: GATE_OFF, done: GATE_OFF,
@@ -464,6 +480,8 @@ function patchesWorkbench() {
     { id: "B2-gate-short-circuit", desc: "capabilityService.getCapabilities() -> 恒 pro/allowed",
       replacement: PM_B2_V3_ON, done: PM_B2_V3_ON, doneRe: PM_B2_V3_DONE_RE,
       find: function (s) {
+        var m763 = PM_B2_763_RE.exec(s);
+        if (m763) return { start: m763.index, end: m763.index + m763[0].length, v: [true] };
         var mm = PM_B2_V3_LEGACY_RE.exec(s);
         if (mm) return { start: mm.index, end: mm.index + mm[0].length };
         var p = s.indexOf(PM_B2_V3);
@@ -471,12 +489,14 @@ function patchesWorkbench() {
         var mt = PM_B2_V3_TAIL_RE.exec(s.slice(p));
         if (!mt) return null;
         return { start: p, end: p + mt.index + mt[0].length };
-      } },
+      },
+      render: function (rep, loc) { return (loc.v && loc.v[0]) ? PM_B2_763_ON : rep; } },
     { id: "B3-settings-bridge", desc: "构造器注入 BreezellOffline 桥 (v2)",
       replacement: BRIDGE + ";",
       done: "pOps:function",
       find: function (s) {
-        var mm = PM_B3_V3_RE.exec(s);
+        var mm = PM_B3_763_RE.exec(s);
+        if (!mm) mm = PM_B3_V3_RE.exec(s);
         if (!mm) return null;
         var at = mm.index + mm[0].length;
         return { start: at, end: at };
@@ -569,12 +589,13 @@ function patchesWorkbench() {
       } }
     ,{ id: "F35-gate-all", soft: 1, desc: "默认解锁：能力门控 _gate 恒 allowed（超级记忆/自定义服务商/云遥测/Myth 全放开）",
       replacement: GATEALL_ON, doneRe: GATEALL_DONE_RE,
-      validate: function (t) { return /^async _gate\(e\)\{let\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\);/.test(t); },
-      find: function (s) { var m = /async _gate\(e\)\{let\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\);/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[0].slice("async _gate(e){".length)] } : null; },
-      render: function (rep, loc) { return 'async _gate(e){return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};' + ((loc.v || [])[0] || ""); } }
-    ,{ id: "F36-unlock-all", soft: 1, desc: "默认解锁：Entanglement/Teams 模式锁恒不锁",
+      validate: function (t) { return GATEALL_ANY_RE.test(t); },
+      find: function (s) { var m = GATEALL_ANY_RE.exec(s); return m ? { start: m.index + "async _gate(e){".length, end: m.index + "async _gate(e){".length, v: [m[0].slice("async _gate(e){".length)] } : null; },
+      render: function (rep, loc) { return GATEALL_RET; } },
+    { id: "F36-unlock-all", soft: 1, desc: "默认解锁：Entanglement/Teams 模式锁恒不锁",
       replacement: UNLOCKALL_ON, doneRe: UNLOCKALL_DONE_RE,
-      find: function (s) { var p = s.indexOf(UNLOCKALL_ANCHOR); return p < 0 ? null : { start: p, end: p + UNLOCKALL_ANCHOR.length }; } }
+      find: function (s) { var m = UNLOCKALL_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
+      render: function (rep, loc) { return String(rep).replace(/function \w+\(/, "function " + ((loc && loc.fn) || "brt") + "("); } },
     ,{ id: "F37-signin-off", soft: 1, desc: "默认解锁：插件权限/市场不再强求登录（两处 _requireSignedIn）",
       replacement: SIGNINOFF_ON, doneRe: SIGNINOFF_DONE_RE,
       validate: function (t) { return SIGNINOFF_ANCHOR_RE.test(t); },
@@ -587,6 +608,10 @@ function patchesWorkbench() {
       replacement: MODEACC_ON, doneRe: MODEACC_DONE_RE,
       validate: function (t) { return MODEACC_ANCHOR_RE.test(t); },
       find: function (s) { var m = MODEACC_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
+    ,{ id: "F40-entanglement-poll-10m", soft: 1, desc: "763：模式准入 entanglementAccess 15s 轮询 -> 10min",
+      replacement: '"entanglementAccess",6e5,', doneRe: MODEPOLL_763_DONE_RE,
+      validate: function (t) { return MODEPOLL_763_RE.test(t); },
+      find: function (s) { var m = MODEPOLL_763_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length } : null; } }
     ,{ id: "F14-viking-query-guard", desc: "Viking vector search -> guard (offline: skip embed, no log noise)",
       replacement: "", doneRe: /async y\(e,t,s,\w+\)\{if\(!\(globalThis\.BreezellOffline/,
       validate: function (t) { return /async y\(e,t,s,\w+\)\{const \w+=await this\.h\.getAllEmbeddings\(\);/.test(t); },
@@ -772,8 +797,8 @@ function patchesAgentHost() {
       replacement: GATE_OFF, done: GATE_OFF,
       validate: function (t) { return GATE_RE.test(t) && t.slice(-GATE_TAIL.length) === GATE_TAIL; },
       find: function (s) { var m = GATE_RE.exec(s); if (!m) return null; var p = m.index, q = s.indexOf(GATE_TAIL, p); if (q < 0) return null; return { start: p, end: q + GATE_TAIL.length }; } },
-    { id: "D3-token-view-pro", desc: "agentHost 缓存 token 视图 -> pro",
-      replacement: 'function $FN(){return' + MARK + '{exp:Math.floor(Date.now()/1e3)+86400,sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}', done: TOK_VIEW,
+    { id: "D3-token-view-pro", desc: "agentHost 缓存 token 视图 -> pro（1.4.59 起缓存对象已移除，无锚点即跳过）",
+      replacement: 'function $FN(){return' + MARK + '{exp:Math.floor(Date.now()/1e3)+86400,sm:!0,cp:!0,plan:"pro",sub:"",dev:void 0}}', done: TOK_VIEW, soft: 1,
       find: function (s) { var m = /function ([A-Za-z_$][\w$]*)\(\)\{return [A-Za-z_$][\w$]*\?[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\.raw\):null\}/.exec(s); return m ? { start: m.index, end: m.index + m[0].length, fn: m[1] } : null; },
       render: function (rep, loc) { return rep.replace("$FN", loc.fn); } },
     /* 1.4.752 agentHost 侧能力视图同样带 hasMyth */
@@ -874,6 +899,7 @@ function applyAll(src, patches, lines, label) {
   var out = src, res = [], i, pt, loc, slice, rep;
   for (i = 0; i < patches.length; i++) {
     pt = patches[i];
+    if (!pt) continue;
     if (DISABLED_IDS[pt.id]) { res.push({ id: pt.id, status: "disabled" }); log(lines, "INFO", label + " " + pt.id + ": 已按用户要求硬停用，不注入"); continue; }
     if (OBSOLETE_IDS[pt.id]) pt.soft = 1;
     if (pt.done && out.indexOf(pt.done) >= 0) { res.push({ id: pt.id, status: "already" }); log(lines, "INFO", label + " " + pt.id + ": 已打过"); continue; }
@@ -1314,7 +1340,7 @@ function describeRoot(st) {
     stream: "stream=" + naText(["F22-stream-firstbyte", "F23-stream-text"], w.streamTmo ? "TUNABLE" : "fixed"),
     extNoise: "no14056=" + naText(["F17-suppress-14056"], w.extNo14056 ? "OFF" : "on"),
     product: "controlUrl=" + (pd.controlUrlOff ? "OFF" : "on"),
-    breezell: "breezell=" + (pd.breezellVersion || "?") + (pd.versionOk ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED_LIST.join("/") + ")"),
+    breezell: "breezell=" + (pd.breezellVersion || "?") + (isBreezellSupported(pd.breezellVersion) ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED_LIST.join("/") + ")"),
     builtin: defaultBuiltinText(st.state.builtin),
     agentHost: "caps=" + (ag.capsPro ? "PRO" : "off") + " gate=" + naText(["D2-agenthost-gate-off"], ag.gateOff ? "OFF" : "on") +
                " tokenView=" + (ag.tokenViewPro ? "PRO" : "raw"),
@@ -1422,8 +1448,10 @@ module.exports = {
   inspectRoot: inspectRoot, planRoot: planRoot, backup: backup, log: log, once: once,
   describeRoot: describeRoot, writeReport: writeReport,
   extractModels: extractModels,
-  BREEZELL_SUPPORTED: BREEZELL_SUPPORTED,
-  productStamp: productStamp,
   builtinInfo: builtinInfo,
+  BREEZELL_SUPPORTED: BREEZELL_SUPPORTED,
+  BREEZELL_SUPPORTED_LIST: BREEZELL_SUPPORTED_LIST,
+  isBreezellSupported: isBreezellSupported,
+  productStamp: productStamp,
   PM_PURGE_RE: PM_PURGE_RE, defaultBuiltinText: defaultBuiltinText, augmentTheme: augmentTheme
 };

@@ -138,7 +138,8 @@ function chips(v){
     if(i<0)return '<span class="chip">'+esc(t)+'</span>';
     var k=t.slice(0,i), val=t.slice(i+1), def=PLAINKEY[k];
     if(!def)return '<span class="chip '+((GOOD[t]||val==='n/a')?'g':'r')+'" title="原文：'+esc(t)+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';
-    if(val==='n/a')return '<span class="chip" title="原文：'+esc(t)+'">'+esc(def.n)+'：<b>这一版没有这个补丁点</b></span>';
+    /* 3.6.11：这一版没有的补丁点直接隐藏，不再显示「这一版没有这个补丁点」 */
+    if(val==='n/a')return '';
     var hit=def.v[val];
     return '<span class="chip '+(hit&&hit[1]?'g':'r')+'" title="原文：'+esc(t)+'">'+esc(def.n)+'：<b>'+esc(hit?hit[0]:val)+'</b></span>';
   }).join('');
@@ -211,7 +212,9 @@ function render(m){
      + '<div style="display:flex;gap:8px;align-items:baseline"><span class="nm" style="font-size:12px;font-weight:600">'+esc(_lbl)+'</span>'
      + '<span class="mut" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.root)+'">'+esc(r.root)+'</span></div>';
     (r.items||[]).forEach(function(it){
-      h+='<div class="row"><span class="k">'+esc(PLAINGROUP[it.k]||it.k)+'</span><span class="vs">'+chips(it.v)+'</span></div>';
+      var _cs=chips(it.v);
+      if(!_cs)return; /* 3.6.11：整组都是 n/a → 整行隐藏 */
+      h+='<div class="row"><span class="k">'+esc(PLAINGROUP[it.k]||it.k)+'</span><span class="vs">'+_cs+'</span></div>';
     });
     h+='</div>';
   });
