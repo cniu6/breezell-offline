@@ -39,6 +39,12 @@
       <div id="st"></div>
     </div>
     <div class="card">
+      <div class="ttl"><span class="ico"></span>云端版本检测<span class="mut" id="vcat"></span>
+        <span class="sp"></span><button class="gh sm" onclick="p('versionCheck')">重新检测</button></div>
+      <div class="sub" style="margin-bottom:6px">打开这个面板时会自动<b>异步</b>查一次：插件有没有新版、官方 Breezell 有没有热更新。断网时会显示「离线」，不影响其它功能。</div>
+      <div id="vcbox"><div class="mut">正在检测…</div></div>
+    </div>
+    <div class="card">
       <div class="ttl"><span class="ico"></span>常用操作</div>
       <div class="btns">
         <button onclick="p('applyExt')">重新打补丁（弹出命令行注入）</button>

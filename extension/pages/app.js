@@ -398,6 +398,8 @@ function nbReload(btn){
 
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='state'){render(m);if(m.hot)renderHot(m.hot);if(m.cloud)renderCloudMeta(m.cloud);if(m.hotFollow){LAST.follow=m.hotFollow;renderFollow(m.hotFollow);}renderNonce(m.nonce);if(m.profiles)renderProfiles(m.profiles);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='models'){MROWS=(m.models||[]);mtblRender();}});
+/* 3.6.12：云端版本检测结果（独立消息，打开面板自动触发） */
+window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='version'){renderVersion(m);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='nonce'){renderNonce(m.nonce);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='trash'){MEMTR=m.items||[];memMgRender();}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='hot'){/*v3.0.0：1.4.4 无热更新*/}});
@@ -997,6 +999,28 @@ function pfExport(){
 
 /* ================= 热更新 ================= */
 var _hotBusy=0;
+/* 3.6.12：云端版本检测卡片渲染（插件自身 + 官方 Breezell，断网优雅降级） */
+function vcLine(label, r){
+  var tag, cls, detail;
+  if(!r || !r.ok){ cls='chip'; tag='离线 / 检测失败'; detail=esc((r&&r.error)||'网络不可用'); }
+  else if(r.update){ cls='chip r'; tag='有新版本'; detail='本机 '+esc(r.local||'-')+' → 云端 '+esc(r.remote||'-'); }
+  else { cls='chip g'; tag='已是最新'; detail='本机 '+esc(r.local||'-')+'（云端 '+esc(r.remote||'-')+'）'; }
+  var link = (r && r.ok && r.update && r.url) ? ' <a href="#" onclick="p2(&quot;browserGo&quot;,{url:&quot;'+esc(r.url)+'&quot;});return false" class="mut">去看看</a>' : '';
+  return '<div class="row"><span class="k">'+esc(label)+'</span><span class="vs"><span class="'+cls+'">'+tag+'</span> <span class="mut">'+detail+'</span>'+link+'</span></div>';
+}
+function renderVersion(m){
+  var box=document.getElementById('vcbox'); if(!box)return;
+  var at=document.getElementById('vcat');
+  if(m.stage==='checking'){ box.innerHTML='<div class="mut">正在联网检测…（不阻塞面板）</div>'; if(at)at.textContent='检测中'; return; }
+  if(m.stage==='error'){ box.innerHTML='<div class="mut">检测出错：'+esc(m.error||'')+'</div>'; if(at)at.textContent='出错'; return; }
+  var c=m.check; if(!c){ return; }
+  var h='';
+  h+=vcLine('这个插件', c.plugin);
+  h+=vcLine('官方 Breezell', c.breezell);
+  h+='<div class="mut" style="margin-top:4px;font-size:11px">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 断网时只显示「离线」</div>';
+  box.innerHTML=h;
+  if(at)at.textContent='';
+}
 function hotBtnBusy(on,which){
   var b1=document.getElementById('hbtn1'), b2=document.getElementById('hbtn2');
   if(b1)b1.disabled=!!on;

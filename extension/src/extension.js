@@ -8,6 +8,7 @@ const P = require("./appPatcher");
 const targets = require("./targets");
 const CLOUD = require("./cloud");
 const HOT = require("./hotfetch");
+const VC = require("./versioncheck");
 const BR = require("./browser");
 const PROF = require("./profiles");
 const MEM = require("./memory");
@@ -916,6 +917,8 @@ function registerBreezellSpaces(context) {
       try { msg = buildState(true); } catch (e) { flog("space buildState failed: " + String(e && e.message)); return; }
       try { host.postMessage(msg); } catch (e) {}
       try { setBreezellSpaceState(msg); } catch (e) {}
+      /* 3.6.12：打开 Box 空间（面板）就异步检测云端版本，不阻塞上面的状态渲染 */
+      try { pushVersion(false); } catch (e) { flog("version check trigger failed: " + String(e && e.message)); }
     }, 40);
   }));
   flog("Breezell ui.spaces surface listener registered");
@@ -1152,12 +1155,40 @@ function pushHot(extra) {
   try { spacePost(msg); } catch (e) {}
 }
 
+/* 3.6.12：云端版本检测——打开 Box 空间异步触发，结果独立消息推送（不阻塞面板渲染） */
+var _vcBusy = false;
+function pushVersion(force) {
+  var cached = VC.cached();
+  if (cached) spacePost({ cmd: "version", check: cached });
+  if (_vcBusy) return;
+  _vcBusy = true;
+  spacePost({ cmd: "version", stage: "checking" });
+  VC.check({
+    force: !!force,
+    localVersion: P.VERSION,
+    HOT: HOT,
+    product: productOf()
+  }).then(function (val) {
+    _vcBusy = false;
+    try {
+      var pe = val.plugin && val.plugin.error ? (" err=" + String(val.plugin.error)) : "";
+      var be = val.breezell && val.breezell.error ? (" err=" + String(val.breezell.error)) : "";
+      flog("version check: plugin=" + (val.plugin && val.plugin.ok ? val.plugin.remote : "fail") + pe + " breezell=" + (val.breezell && val.breezell.ok ? val.breezell.remote : "fail") + be);
+    } catch (e) {}
+    spacePost({ cmd: "version", check: val });
+  }).catch(function (e) {
+    _vcBusy = false;
+    spacePost({ cmd: "version", stage: "error", error: String(e && e.message || e) });
+  });
+}
+
 function reloadWin() { vscode.commands.executeCommand("workbench.action.reloadWindow"); }
 
 function handlePanelMsg(m) {
   try {
     if (!m || !m.cmd) return;
     if (m.cmd === "reload") return pushPanel();
+    if (m.cmd === "versionCheck") { return pushVersion(true); }
     if (m.cmd === "reloadBase") { reloadBaseline(); return pushPanel(); }
     if (m.cmd === "resetSys") {
       var c0 = readCfg(); c0.prompts.systemPrompt = ""; writeCfg(c0);
@@ -4243,6 +4274,7 @@ function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.injectExternal", function () { return runExternalInject(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.restore", function () { runRestore(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.status", function () { runStatus(); }));
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.versionCheck", function () { return pushVersion(true); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.probe", function () { runProbe(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.guide", function () { runGuide(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.uninstallClean", function () { runUninstallClean(); }));
