@@ -137,6 +137,33 @@ async function checkBreezell(HOT, product) {
   }
 }
 
+/* 3.6.13：强制刷新直接打云端（忽略 TTL），跳过慢的 raw/api，优先国内镜像；
+ * 保证点「刷新（对比 GitHub 云端）」时拿到的是最新线上版本而不是缓存。 */
+async function checkPluginForce(localVersion) {
+  let remote = null, usedUrl = "", errs = [];
+  for (let i = 0; i < MIRROR_URLS.length; i++) {
+    const sep = MIRROR_URLS[i].indexOf("?") >= 0 ? "&" : "?";
+    const r = await getText(MIRROR_URLS[i] + sep + "t=" + Date.now(), TIMEOUT_MS);
+    if (!r.ok) { errs.push("mirror#" + i + " -> " + (r.error || ("HTTP " + r.status))); continue; }
+    try {
+      remote = JSON.parse(r.text).version;
+      if (remote) { usedUrl = MIRROR_URLS[i]; break; }
+    } catch (e) { errs.push("mirror#" + i + " -> bad-json"); }
+  }
+  if (!remote) {
+    const r = await getText(RAW_URL + "?t=" + Date.now(), TIMEOUT_MS);
+    if (r.ok) {
+      try { remote = JSON.parse(r.text).version; usedUrl = RAW_URL; } catch (e) { errs.push("raw -> bad-json"); }
+    } else errs.push("raw -> " + (r.error || ("HTTP " + r.status)));
+  }
+  if (!remote) return { ok: false, error: errs[0] || "云端清单里没有版本号" };
+  return {
+    ok: true, local: localVersion, remote: remote,
+    update: cmpVer(remote, localVersion) > 0,
+    url: RELEASE_URL, source: usedUrl, fresh: true
+  };
+}
+
 /* 主入口：同一时刻只允许一个检测在跑；10 分钟内命中缓存直接返回 */
 function check(opts) {
   opts = opts || {};
@@ -144,7 +171,7 @@ function check(opts) {
   if (!opts.force && _cache.val && (now - _cache.at) < TTL_MS) return Promise.resolve(_cache.val);
   if (_inflight) return _inflight;
   _inflight = Promise.all([
-    checkPlugin(opts.localVersion || ""),
+    opts.force ? checkPluginForce(opts.localVersion || "") : checkPlugin(opts.localVersion || ""),
     checkBreezell(opts.HOT, opts.product)
   ]).then(function (arr) {
     const val = { at: new Date().toISOString(), plugin: arr[0], breezell: arr[1] };

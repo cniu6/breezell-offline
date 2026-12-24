@@ -1162,7 +1162,7 @@ function pushVersion(force) {
   if (cached) spacePost({ cmd: "version", check: cached });
   if (_vcBusy) return;
   _vcBusy = true;
-  spacePost({ cmd: "version", stage: "checking" });
+  spacePost({ cmd: "version", stage: "checking", force: !!force });
   VC.check({
     force: !!force,
     localVersion: P.VERSION,

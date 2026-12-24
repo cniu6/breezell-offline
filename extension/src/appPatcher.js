@@ -4,10 +4,10 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.12";
+const VERSION = "3.6.13";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.765";
-const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765"];
+const BREEZELL_SUPPORTED = "1.4.771";
+const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771"];
 function isBreezellSupported(v) { return BREEZELL_SUPPORTED_LIST.indexOf(String(v || "")) >= 0; }
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
@@ -333,8 +333,9 @@ const NETQUEUE = '/*bzl-offline:net-queue-v2*/(function(){try{var g=globalThis;i
 const PERIODIC_ANCHOR = 'register(i){if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
 const PERIODIC_FLOOR = 'register(i){i=Object.assign({},i);try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(i.id)))i.everyMs=Math.max(i.everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
 const PERIODIC_FLOOR_DONE_RE = /register\((\w+)\)\{\1=Object\.assign\(\{\},\1\);[^}]{0,200}bzl-offline:periodic-floor/;
-/* 各版本压缩器给 register 的形参名不同（1.4.753 = i，1.4.752 = o），用正则抓形参 */
-const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{if\(!\(\1\.everyMs>0\)\)throw new Error\(`Periodic job \$\{\1\.id\}: everyMs must be above 0`\);/;
+/* 各版本压缩器给 register 的形参名/前置条件不同（753/765 = i，752 = o，771 = if(this.disposed||...)），
+ * 用正则抓形参并容忍可选前置条件；render 原样拼回前置语句，只把 everyMs 钳到 10 分钟。 */
+const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{(if\(this\.disposed(?:\|\|[^;]{0,80})?return [^;]+;)?if\(!\(\1\.everyMs>0\)\)throw new Error\(`Periodic job \$\{\1\.id\}: everyMs must be above 0`\);/;
 
 /* 默认解锁：1.4.753 的能力门控全走 capabilityService._gate(e)，短路成 allowed 即全部功能放开 */
 const GATEALL_ANCHOR = 'async _gate(e){let{backend:t,token:n}=await this._getBackendAndToken();';
@@ -584,7 +585,8 @@ function patchesWorkbench() {
       find: function (s) { var m = PERIODIC_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[1]] } : null; },
       render: function (rep, loc) {
         var v = (loc.v || [])[0] || "i";
-        return "register(" + v + "){" + v + "=Object.assign({}," + v + ");try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(" + v + ".id)))"
+        var pre = (loc.v || [])[1] || "";
+        return "register(" + v + "){" + pre + v + "=Object.assign({}," + v + ");try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(" + v + ".id)))"
           + v + ".everyMs=Math.max(" + v + ".everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(" + v + ".everyMs>0))throw new Error(`Periodic job ${" + v + ".id}: everyMs must be above 0`);";
       } }
     ,{ id: "F35-gate-all", soft: 1, desc: "默认解锁：能力门控 _gate 恒 allowed（超级记忆/自定义服务商/云遥测/Myth 全放开）",

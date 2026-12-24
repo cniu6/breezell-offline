@@ -1011,15 +1011,27 @@ function vcLine(label, r){
 function renderVersion(m){
   var box=document.getElementById('vcbox'); if(!box)return;
   var at=document.getElementById('vcat');
-  if(m.stage==='checking'){ box.innerHTML='<div class="mut">正在联网检测…（不阻塞面板）</div>'; if(at)at.textContent='检测中'; return; }
-  if(m.stage==='error'){ box.innerHTML='<div class="mut">检测出错：'+esc(m.error||'')+'</div>'; if(at)at.textContent='出错'; return; }
-  var c=m.check; if(!c){ return; }
+  var btn=document.getElementById('vcbtn');
+  if(m.stage==='checking'){
+    box.innerHTML='<div class="mut">'+(m.force?'正在强制刷新，直连 GitHub 云端对比…（不阻塞面板）':'正在联网检测…（不阻塞面板）')+'</div>';
+    if(at)at.textContent='检测中';
+    if(btn)btn.disabled=true;
+    return;
+  }
+  if(m.stage==='error'){ box.innerHTML='<div class="mut">检测出错：'+esc(m.error||'')+'</div>'; if(at)at.textContent='出错'; if(btn)btn.disabled=false; return; }
+  var c=m.check; if(!c){ if(btn)btn.disabled=false; return; }
   var h='';
   h+=vcLine('这个插件', c.plugin);
   h+=vcLine('官方 Breezell', c.breezell);
-  h+='<div class="mut" style="margin-top:4px;font-size:11px">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 断网时只显示「离线」</div>';
+  h+='<div class="mut" style="margin-top:4px;font-size:11px">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 点「刷新」忽略缓存直连云端 · 断网时只显示「离线」</div>';
   box.innerHTML=h;
-  if(at)at.textContent='';
+  if(at)at.textContent=(c.plugin&&c.plugin.fresh)?'已刷新':'';
+  if(btn)btn.disabled=false;
+}
+function vcRefresh(btn){
+  /* 绕开 p() 的 500ms 去抖，保证每次点击都强制向云端拉最新 */
+  try{ api.postMessage({cmd:'versionCheck'}); }catch(e){}
+  if(btn)btn.disabled=true;
 }
 function hotBtnBusy(on,which){
   var b1=document.getElementById('hbtn1'), b2=document.getElementById('hbtn2');
