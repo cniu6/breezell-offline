@@ -1010,12 +1010,19 @@ function pfExport(){
 /* ================= 热更新 ================= */
 var _hotBusy=0;
 /* 3.6.12：云端版本检测卡片渲染（插件自身 + 官方 Breezell，断网优雅降级） */
-function vcLine(label, r){
+function vcLine(label, r, isOfficial){
   var tag, cls, detail;
   if(!r || !r.ok){ cls='chip'; tag='离线 / 检测失败'; detail=esc((r&&r.error)||'网络不可用'); }
   else if(r.update){ cls='chip r'; tag='有新版本'; detail='本机 '+esc(r.local||'-')+' → 云端 '+esc(r.remote||'-'); }
-  else { cls='chip g'; tag='已是最新'; detail='本机 '+esc(r.local||'-')+'（云端 '+esc(r.remote||'-')+'）'; }
-  var link = (r && r.ok && r.update && r.url) ? ' <a href="#" onclick="p2(&quot;browserGo&quot;,{url:&quot;'+esc(r.url)+'&quot;});return false" class="mut">去看看</a>' : '';
+  else { cls='chip g'; tag='已是最新'; detail='本机 '+esc(r.local||'-')+'（云端最新 '+esc(r.remote||'-')+'）'; }
+  if(isOfficial && r && r.base && !r.ok===false){ detail += ' · 基底 '+esc(r.base); }
+  var link = '';
+  if(isOfficial && r && r.ok && r.update){
+    /* 热更新直接面板一键跟进（下载+自动打补丁），不再只跳官网下载页 */
+    link = ' <a href="#" onclick="hotInstall();return false" style="color:#4ade80;font-weight:600;margin-left:6px">立即热更新</a>';
+  } else if(r && r.ok && r.update && r.url){
+    link = ' <a href="#" onclick="p2(&quot;browserGo&quot;,{url:&quot;'+esc(r.url)+'&quot;});return false" class="mut">去看看</a>';
+  }
   return '<div class="row"><span class="k">'+esc(label)+'</span><span class="vs"><span class="'+cls+'">'+tag+'</span> <span class="mut">'+detail+'</span>'+link+'</span></div>';
 }
 function renderVersion(m){
@@ -1032,7 +1039,7 @@ function renderVersion(m){
   var c=m.check; if(!c){ if(btn)btn.disabled=false; return; }
   var h='';
   h+=vcLine('这个插件', c.plugin);
-  h+=vcLine('官方 Breezell', c.breezell);
+  h+=vcLine('官方 Breezell 热更新', c.breezell, true);
   h+='<div class="mut" style="margin-top:4px;font-size:11px">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 点「刷新」忽略缓存直连云端 · 断网时只显示「离线」</div>';
   box.innerHTML=h;
   if(at)at.textContent=(c.plugin&&c.plugin.fresh)?'已刷新':'';

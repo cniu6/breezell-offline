@@ -117,20 +117,51 @@ async function checkBreezell(HOT, product) {
   try {
     if (!HOT || !product) return { ok: false, error: "no-product" };
     const pd = product;
+    /* 3.6.16：本机当前版本必须取 current.json 生效的热更新版本（hot.current.version），
+     * 不能直接拿 productOf() 的安装基线 1.4.7；且接口 current 参数传空会被服务器当作『无当前热更新』每次都回最新清单。 */
+    let cur = null;
+    try { cur = HOT.readCurrent ? HOT.readCurrent() : null; } catch (e) {}
+    const curVer = (cur && cur.version && cur.dir) ? String(cur.version) : String(pd.breezellVersion || pd.breezellBaseVersion || "");
+    const baseVer = String(pd.breezellBaseVersion || (cur && cur.baseVersion) || "1.4.7");
+    const quality = pd.quality || "stable";
+    /* 双保险：用 latest 接口拿当前可升级清单，再用 /versions 全量列表找服务器最高未下架版本。
+     * 因为 latest 在 current 传当前版本时 204 是正常语义；但一旦服务器返回非空且版本 <= 本机，也不误报更新。 */
     const r = await HOT.latestVersion({
       backend: pd.breezellBackendEndpoint || "https://api.breezell.com",
-      version: pd.breezellVersion,
-      baseVersion: pd.breezellBaseVersion || pd.breezellVersion,
-      current: ""
+      version: baseVer,
+      baseVersion: baseVer,
+      current: curVer,
+      quality: quality
     });
     if (!r.ok) return { ok: false, error: r.error || "check-failed" };
-    const mf = r.manifest || null;
-    const remote = mf && mf.version ? String(mf.version) : null;
+    let remote = null, size = 0;
+    if (r.manifest && r.manifest.version) {
+      const mv = String(r.manifest.version);
+      /* 服务器清单若不比本机当前版本新，不算有新版本 */
+      if (cmpVer(mv, curVer) > 0) { remote = mv; size = r.manifest.size || 0; }
+    }
+    /* latest 返回空（204）或未给更高版本时，再核对版本列表（覆盖 rollback 参数差异导致的漏判） */
+    if (!remote && HOT.listVersions) {
+      try {
+        const lv = await HOT.listVersions({ backend: pd.breezellBackendEndpoint || "https://api.breezell.com", version: baseVer, baseVersion: baseVer, quality: quality });
+        if (lv && lv.ok && Array.isArray(lv.versions) && lv.versions.length) {
+          let best = null;
+          for (const it of lv.versions) {
+            const v = String(it && it.version || "");
+            if (!v) continue;
+            if (!best || cmpVer(v, best) > 0) best = v;
+            if (it.version && v === curVer) size = it.size || size;
+          }
+          if (best && cmpVer(best, curVer) > 0) remote = best;
+        }
+      } catch (e) {}
+    }
     return {
-      ok: true, local: pd.breezellVersion, remote: remote,
-      update: !!(remote && cmpVer(remote, pd.breezellVersion) > 0),
+      ok: true, local: curVer, remote: remote || curVer, base: baseVer, dir: (cur && cur.dir) || "",
+      hotActive: !!(cur && cur.version && cmpVer(curVer, baseVer) > 0),
+      update: !!(remote && cmpVer(remote, curVer) > 0),
       url: "https://breezell.com/download-beta",
-      size: mf && mf.size || 0
+      size: size || 0
     };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };

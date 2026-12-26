@@ -664,18 +664,40 @@ function writeCfg(c) {
 
 /* ================= 2.0.0：官方热更新跟进 + 云端面板 ================= */
 
+/* 3.6.16：返回当前实际生效的热更新版本（current.json.version）；若 current.json 指向目录不存在或未启用，则回退到最新完整本地热更新目录版本 */
+function effectiveHotVersion() {
+  try {
+    var cur = HOT.readCurrent ? HOT.readCurrent() : null;
+    if (cur && cur.dir && cur.version) {
+      var dirFull = path.join(HOT.HOT_ROOT(), cur.dir);
+      if (fs.existsSync(path.join(dirFull, "out", "vs", "workbench", "workbench.desktop.main.js"))) {
+        return { version: String(cur.version), dir: cur.dir, baseVersion: String(cur.baseVersion || "1.4.7"), active: true };
+      }
+    }
+  } catch (e) {}
+  return { version: "", dir: "", baseVersion: "", active: false };
+}
 function productOf() {
   var list = targets.allTargets({ installDir: cfg().installDir });
-  for (var i = 0; i < list.length; i++) {
+  /* 优先 current 根（正在运行的热更新），再回退 install 根 */
+  var ordered = list.slice().sort(function (a, b) { return String(b.label).indexOf('current') - String(a.label).indexOf('current'); });
+  for (var i = 0; i < ordered.length; i++) {
     try {
-      var p = path.join(list[i].root, "product.json");
+      var p = path.join(ordered[i].root, "product.json");
       if (fs.existsSync(p)) {
         var j = JSON.parse(fs.readFileSync(p, "utf8"));
-        if (j && j.breezellBackendEndpoint) return j;
+        if (j && j.breezellBackendEndpoint) {
+          /* 3.6.16：product.json 里的 breezellVersion 在热更新根上会被官方改成当前热更新版本（如 1.4.773），
+           * 保留基底版本到 breezellInstallBaseVersion，统一用 current.json 覆盖 breezellVersion 为真实运行版本。 */
+          var hv = effectiveHotVersion();
+          j.breezellInstallBaseVersion = String(j.breezellBaseVersion || j.breezellVersion || "1.4.7");
+          if (hv.active) { j.breezellBaseVersion = hv.baseVersion || j.breezellBaseVersion; j.breezellVersion = hv.version; j.breezellHotDir = hv.dir; }
+          return j;
+        }
       }
     } catch (e) {}
   }
-  return { breezellBackendEndpoint: "https://api.breezell.com", breezellApiEndpoint: "https://breezell.com", breezellVersion: "" };
+  return { breezellBackendEndpoint: "https://api.breezell.com", breezellApiEndpoint: "https://breezell.com", breezellVersion: "", breezellBaseVersion: "" };
 }
 
 var HOT_CACHE = { at: 0, val: null };
@@ -1526,7 +1548,7 @@ function handlePanelMsg(m) {
       HOT.latestVersion({
         backend: pd.breezellBackendEndpoint, version: pd.breezellVersion,
         baseVersion: pd.breezellBaseVersion || pd.breezellVersion,
-        current: hotStatus(true).current ? hotStatus(false).current.version : ""
+        current: (hotStatus(true).current && hotStatus(true).current.version) || "", quality: pd.quality || 'stable'
       }).then(function (r) {
         try { HOT_CACHE = { at: 0, val: null }; } catch (e) {}
         pushHot({ stage: "checked", manifest: r && r.ok ? r.manifest : null, error: r && !r.ok ? r.error : null });
@@ -1606,12 +1628,32 @@ function runHotInstall(explicitVersion, product, opts) {
     if (!res.ok) throw new Error(res.error || "安装失败");
     flog("hot installed " + res.version + " -> " + res.dirName);
     HOT_CACHE = { at: 0, val: null };
-    /* 对新运行时根打补丁，保证 patch 与 hot 同步 */
-    var lines = [];
-    var pr = P.patchRoot(res.dir, lines);
-    lines.forEach(function (l) { flog("hot-patch: " + l); });
-    writeStamp(res.dir);
+    /* 3.6.16：对新运行时根打补丁，优先用脱离扩展宿主写保护的独立 node 子进程跑 patchCli apply <res.dir>；
+     * 子进程不可用或失败再走原进程内 patchRoot，仍被官方写保护拦截则走外部注入 .cmd（先关 Breezell 再注入重启）。 */
+    var patchOk = false, patchMsg = "";
+    try {
+      var _cli = path.join(__dirname, "patchCli.js");
+      var _np = CP.execFileSync("node", [_cli, "apply", res.dir], { encoding: "utf8", timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "" }) });
+      flog("hot-patch child ok: " + String(_np).slice(-300));
+      patchOk = true; writeStamp(res.dir);
+    } catch (ce) {
+      flog("hot-patch child failed: " + String(ce && (ce.stderr || ce.message || ce)).slice(0, 300));
+      var lines = [];
+      try {
+        var pr = P.patchRoot(res.dir, lines);
+        lines.forEach(function (l) { flog("hot-patch: " + l); });
+        patchOk = !(pr.errors && pr.errors.length);
+        if (patchOk) writeStamp(res.dir);
+      } catch (pe) { patchMsg = String(pe && pe.message || pe); }
+    }
     _hotInstalling = false;
+    if (!patchOk) {
+      flog("hot-patch: in-host patching blocked/failed, fallback to external inject cmd");
+      var _pushed = false;
+      try { runExternalInject(); _pushed = true; } catch (e) {}
+      pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: 0, externalInject: _pushed });
+      if (_pushed) { return; }
+    }
     pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: pr.changed.length });
     if (opts.auto && cfg().autoRestartOnHot) {
       flog("hot auto-follow: 自动重启生效");
@@ -1667,8 +1709,8 @@ function hotFollowTick(manual) {
   hotState.lastResult = "checking";
   if (manual) pushHot({ stage: "follow-checking" });
   HOT.latestVersion({
-    backend: prod.breezellBackendEndpoint, version: prod.breezellVersion,
-    baseVersion: prod.breezellBaseVersion || prod.breezellVersion, current: current
+    backend: prod.breezellBackendEndpoint, version: prod.breezellBaseVersion || prod.breezellVersion,
+    baseVersion: prod.breezellBaseVersion || prod.breezellVersion, current: current, quality: prod.quality || 'stable'
   }).then(function (r) {
     if (!r.ok) {
       hotState.lastResult = "check-failed"; hotState.lastError = r.error || "检查失败";
