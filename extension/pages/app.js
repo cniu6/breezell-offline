@@ -95,7 +95,7 @@ function uiToast(msg,cls){
 
 var MODEKEYS=['agent','analyze','plan','normal','entanglement','agent_teams'];
 var LAST={base:{systemPrompt:'',modes:{}},cfg:{prompts:{modes:{}}}};
-var GOOD={'caps=PRO':1,'sendGate=OFF':1,'gate=OFF':1,'tokenView=PRO':1,'studio=PRO':1,'gate=SHORT':1,'bridge=ON':1,'bridge=v2':1,'updates=OFF':1,'hotAuto=OFF':1,'acMin=30m':1,'modelCfg=30m':1,'modelCfg=10m':1,'sched10s=OFF':1,'market=6h':1,'banner=10m':1,'sess=10m':1,'term=10m':1,'presence=30s':1,'endpoint=GUARD':1,'batch=OFF':1,'sys=EDITABLE':1,'mode=EDITABLE':1,'cfgChannel=ON':1,'controlUrl=OFF':1,'checksum=OK':1,'no14056=OFF':1,'nonce=HOOK':1,'f12=FORCED':1,'browserBar=ON':1,'browserBar=ON+fb':1,'builtin=OK':1,'seti=OK':1,'stream=TUNABLE':1};
+var GOOD={'capsGate=ALLOWED':1,'modeLock=OFF':1,'signinReq=OFF':1,'presence=10m':1,'floor=ALL':1,'queue=6/merge/20s':1,'caps=PRO':1,'sendGate=OFF':1,'gate=OFF':1,'tokenView=PRO':1,'studio=PRO':1,'gate=SHORT':1,'bridge=ON':1,'bridge=v2':1,'updates=OFF':1,'hotAuto=OFF':1,'acMin=30m':1,'modelCfg=30m':1,'modelCfg=10m':1,'sched10s=OFF':1,'market=6h':1,'banner=10m':1,'sess=10m':1,'term=10m':1,'presence=30s':1,'endpoint=GUARD':1,'batch=OFF':1,'sys=EDITABLE':1,'mode=EDITABLE':1,'cfgChannel=ON':1,'controlUrl=OFF':1,'checksum=OK':1,'no14056=OFF':1,'nonce=HOOK':1,'f12=FORCED':1,'browserBar=ON':1,'browserBar=ON+fb':1,'builtin=OK':1,'seti=OK':1,'stream=TUNABLE':1};
 /* ===== 3.6.2：把技术黑话翻成人话（原文保留在 tooltip / 技术细节里） ===== */
 var PLAINKEY={
  caps:{n:'功能解锁',v:{'PRO':['已开',1],'off':['没开',0]}},
@@ -113,7 +113,7 @@ var PLAINKEY={
  banner:{n:'公告刷新',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
  sess:{n:'会话同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
  term:{n:'终端同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
- presence:{n:'在线状态上报',v:{'30s':['30 秒一次',1],'2.5s':['2.5 秒一次',0]}},
+ presence:{n:'在线状态上报',v:{'10m':['10 分钟',1],'30s':['30 秒一次',1],'2.5s':['2.5 秒一次',0]}},
  endpoint:{n:'记忆向量接口',v:{'GUARD':['已挡住',1],'on':['还开着',0]}},
  batch:{n:'批量上传',v:{'OFF':['已关',1],'on':['还开着',0]}},
  sys:{n:'系统提示词',v:{'EDITABLE':['可以改',1],'fixed':['锁死了',0]}},
@@ -128,16 +128,26 @@ var PLAINKEY={
  controlUrl:{n:'控制地址上报',v:{'OFF':['已关',1],'on':['还开着',0]}},
  builtin:{n:'内置扩展',v:{'OK':['在',1],'MISSING':['没了',0],'unknown':['读不到',0]}},
  seti:{n:'内置图标',v:{'OK':['在',1],'LOST':['丢了',0]}},
- checksum:{n:'文件校验',v:{'OK':['对得上',1],'MISMATCH':['对不上',0]}}
+ checksum:{n:'文件校验',v:{'OK':['对得上',1],'MISMATCH':['对不上',0]}},
+ capsGate:{n:'能力门控',v:{'ALLOWED':['已放行',1],'gated':['还拦着',0]}},
+ modeLock:{n:'高级模式锁',v:{'OFF':['已解锁',1],'on':['锁着',0]}},
+ signinReq:{n:'登录强制要求',v:{'OFF':['已去掉',1],'on':['强制登录',0]}},
+ queue:{n:'请求并发闸门',v:{'6/merge/20s':['限流防卡死已开',1],'off':['未开启',0]}},
+ floor:{n:'后台周期任务',v:{'ALL':['全部≥10分钟',1]}},
+ unlock:{n:'总解锁',v:{'ALLOWED':['已解锁',1]}},
+ studio2:{n:'',v:{}}
 };
 var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'有没有跟别的插件撞车',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function chips(v){
-  return String(v||'').split(' ').filter(Boolean).map(function(t){
+  var _raw=String(v||''), _prefix='', _bm=/breezell=[^\s]+(?:\s*\([^)]*\))?/.exec(_raw);
+  if(_bm){var _bv=_bm[0],_bc=/\((supported|compatible)\)/.test(_bv)?'g':'y';_prefix='<span class="chip '+_bc+'">Breezell <b>'+esc(_bv.replace(/^breezell=/,'').replace(/\s+/g,' '))+'</b></span>';_raw=_raw.slice(0,_bm.index)+' '+_raw.slice(_bm.index+_bm[0].length);}
+  return _prefix+_raw.split(' ').filter(Boolean).map(function(t){
     var i=t.indexOf('=');
     if(i<0)return '<span class="chip">'+esc(t)+'</span>';
     var k=t.slice(0,i), val=t.slice(i+1), def=PLAINKEY[k];
-    if(!def)return '<span class="chip '+((GOOD[t]||val==='n/a')?'g':'r')+'" title="原文：'+esc(t)+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';
+    if(val.indexOf('=')>=0)return chips(val);
+    if(!def){if(k==='breezell'){var _gv=/\(compatible\)/.test(val)?'g':(/\(supported\)/.test(val)?'g':'y');return '<span class="chip '+_gv+'" title="原文：'+esc(t)+'">Breezell <b>'+esc(val)+'</b></span>';}return '<span class="chip '+((GOOD[t]||val==='n/a')?'g':'r')+'" title="原文：'+esc(t)+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';}
     /* 3.6.11：这一版没有的补丁点直接隐藏，不再显示「这一版没有这个补丁点」 */
     if(val==='n/a')return '';
     var hit=def.v[val];
@@ -188,7 +198,7 @@ function render(m){
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
-  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):''; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):''); _sp.className='chip '+((!m.supported||!_mine||_mine===m.supported)?'g':'r'); } } catch(e) {}
+  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):'';var _tier=_row?String(_row.supportTier||''):'';var _cok=!(_row&&_row.coreCompat)||!!_row.coreCompat.ok; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):'')+(_tier==='compatible'?' · 同代兼容':(_tier==='experimental'&&_cok?' · 自适应可用':'')); _sp.className='chip '+((_tier==='experimental'||(!m.supported||!_mine||_mine===m.supported))?'g':'r'); } } catch(e) {}
   var ab=document.getElementById('allok');
   if(ab){ ab.className='badge '+(m.allOk?'g':'b'); ab.textContent=m.allOk?'全部正常':'有项目没打上'; }
   setTxt('cfgpath',m.cfgFile||'-');

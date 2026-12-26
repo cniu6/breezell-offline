@@ -1017,15 +1017,20 @@ function buildState(force) {
       if (!(st.state.workbench || {}).gateShort) allOk = false;
     }
     var _bv = String((st.state.product || {}).breezellVersion || "");
-    /* 3.6.11：支持判定实时算，不用磁盘 inspect 缓存里的旧 versionOk（加新版本后缓存会误导成 untested） */
-    var _vok = !!_bv && P.BREEZELL_SUPPORTED_LIST.indexOf(_bv) >= 0;
-    rows.push({ label: list[i].label, root: list[i].root, exists: st.exists, ok: ok, items: items, breezell: _bv, versionOk: _vok });
+    /* 3.6.15：三级离线兼容判定（verified / compatible / experimental）实时算，不读磁盘缓存；超出白名单但核心补丁全绿判 coreCompat */
+    var _tier = P.supportTier ? P.supportTier(_bv) : (P.BREEZELL_SUPPORTED_LIST.indexOf(_bv) >= 0 ? 'verified' : 'experimental');
+    var _vok = _tier === 'verified' || _tier === 'compatible';
+    var _core = null;
+    try { _core = P.coreCompat ? P.coreCompat(st) : null; } catch (e) {}
+    if (_core && _core.ok) { ok = true; }
+    rows.push({ label: list[i].label, root: list[i].root, exists: st.exists, ok: ok, items: items, breezell: _bv, versionOk: _vok, supportTier: _tier, coreCompat: _core });
   }
   var c = readCfg();
   var logTail = "";
   try { logTail = readTail(LOG_FILE, 65536, 40); } catch (e) {}
   var mc = readModels();
-  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, guard: { blocked: PATCH_GUARD.blocked, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit, owners: (_cmpHit.length ? compatOwners() : []) }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
+  var _curTier = 'verified'; for (var _ri = 0; _ri < rows.length; _ri++) { if (String(rows[_ri].label || '').indexOf('current') >= 0) { _curTier = rows[_ri].supportTier || 'verified'; break; } }
+  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, supportedRange: (P.BREEZELL_SUPPORT_RANGE ? P.BREEZELL_SUPPORT_RANGE.min + '-' + P.BREEZELL_SUPPORT_RANGE.max : ''), currentTier: _curTier, guard: { blocked: PATCH_GUARD.blocked, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit, owners: (_cmpHit.length ? compatOwners() : []) }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
     modelsMeta: { count: mc.count, source: mc.source },
     hot: hotStatus(false), official: readOfficialSettings(), officialFile: SETTINGS_FILE, opsFile: OPS_FILE, switchSpec: SWITCH_SPEC, switchKinds: SWITCH_KINDS, switchPrefs: (readCfg().official || {}), cloud: cloudMeta(), perf: perfInfo(),
     nonce: readNonce(), nonceFile: NONCE_FILE,
@@ -2462,7 +2467,7 @@ function render(m){
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
-  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):''; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):''); _sp.className='chip '+((!m.supported||!_mine||_mine===m.supported)?'g':'r'); } } catch(e) {}
+  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):'';var _tier=_row?String(_row.supportTier||''):'';var _cok=!(_row&&_row.coreCompat)||!!_row.coreCompat.ok; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):'')+(_tier==='compatible'?' · 同代兼容':(_tier==='experimental'&&_cok?' · 自适应可用':'')); _sp.className='chip '+((_tier==='experimental'||(!m.supported||!_mine||_mine===m.supported))?'g':'r'); } } catch(e) {}
   var ab=document.getElementById('allok');
   if(ab){ ab.className='badge '+(m.allOk?'g':'b'); ab.textContent=m.allOk?'全部已生效':'存在未生效项'; }
   setTxt('cfgpath',m.cfgFile||'-');

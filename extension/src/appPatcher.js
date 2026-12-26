@@ -4,11 +4,51 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.14";
+const VERSION = "3.6.15";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.773";
-const BREEZELL_SUPPORTED_LIST = ["1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773"];
-function isBreezellSupported(v) { return BREEZELL_SUPPORTED_LIST.indexOf(String(v || "")) >= 0; }
+/* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */
+const BREEZELL_SUPPORTED_LIST = ["1.4.7", "1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773"];
+/* 3.6.15：多版本离线兼容策略 —— 不再只靠白名单硬卡版本号。
+ * 1) verified：BREEZELL_SUPPORTED_LIST 里逐个实测过的版本（含安装基线 1.4.7）；
+ * 2) compatible：落在 BREEZELL_SUPPORT_RANGE 已验证同代区间内的版本（锚点形态与实测版一致），状态标 compatible；
+ * 3) experimental：不在上述范围的新版本（如未来 1.4.8xx/1.5.x 或更早版本），补丁器照常按锚点打，
+ *    只要核心解锁项命中且 checksum OK 即离线可用（core-compat），面板提示「自适应可用（未实测）」而非报错。 */
+const BREEZELL_SUPPORT_RANGE = { min: "1.4.753", max: "1.4.799", prefix: "1.4." };
+function _cmpVerParts(a, b) {
+  var pa = String(a || "0").split(".").map(function (x) { return parseInt(x, 10) || 0; });
+  var pb = String(b || "0").split(".").map(function (x) { return parseInt(x, 10) || 0; });
+  for (var i = 0; i < Math.max(pa.length, pb.length); i++) { var d = (pa[i] || 0) - (pb[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+function supportTier(v) {
+  var s = String(v || "").trim();
+  if (!s) return "unknown";
+  if (BREEZELL_SUPPORTED_LIST.indexOf(s) >= 0) return "verified";
+  if (s.indexOf(BREEZELL_SUPPORT_RANGE.prefix) === 0 && _cmpVerParts(s, BREEZELL_SUPPORT_RANGE.min) >= 0 && _cmpVerParts(s, BREEZELL_SUPPORT_RANGE.max) <= 0) return "compatible";
+  return "experimental";
+}
+/* 兼容口径放宽：verified / compatible 均视为已知支持版本 */
+function isBreezellSupported(v) { var t = supportTier(v); return t === "verified" || t === "compatible"; }
+/* 核心离线解锁判定：不依赖版本号白名单，直接看补丁效果是否在文件里生效。
+ * 覆盖：能力视图 PRO(B1/B2)、能力门控短路(F35)、模式锁关闭(F36/F33/F39)、免登录门(F37/F38)、周期任务下限(F34)、网络并发队列(B6)、校验和一致。 */
+function coreCompat(st) {
+  var m = (st && st.state && st.state.mainApp) || {}, w = (st && st.state && st.state.workbench) || {}, c = (st && st.state && st.state.checksum) || {};
+  var checks = [
+    { key: "capsPro", label: "能力视图 PRO (B1/B2)", ok: !!(m.capsPro && w.capsPro) },
+    { key: "gateShort", label: "getCapabilities 短路 (B2)", ok: !!w.gateShort },
+    { key: "gateAll", label: "能力门控 _gate 恒允许 (F35)", ok: !!w.gateAll },
+    { key: "unlockAll", label: "Entanglement/Teams 模式解锁 (F36/F33)", ok: !!w.unlockAll },
+    { key: "signinOff", label: "插件权限/市场免登录 (F37/F38)", ok: !!w.signinOff },
+    { key: "netQueue", label: "网络并发闸门 6/合并/20s (B6)", ok: !!w.netQueue },
+    { key: "checksum", label: "product.json checksum 一致", ok: !!c.match }
+  ];
+  var pass = 0;
+  for (var i = 0; i < checks.length; i++) if (checks[i].ok) pass++;
+  /* 模式解锁与签退还有 F39 entanglementAccess 兜底；F34 在老版本基线(1.4.7)上不存在属正常，单独列 optional */
+  var ok = !!(m.capsPro || w.capsPro) && w.gateShort && w.gateAll && w.unlockAll && w.signinOff && c.match;
+  return { ok: ok, pass: pass, total: checks.length, checks: checks, periodicFloor: !!w.periodicFloor, bridgeV2: !!w.bridgeV2 };
+}
 const MARK = "/*bzl-offline:v1*/";
 const CHECKSUM_KEY = "vs/workbench/workbench.desktop.main.js";
 const MAIN_REL = ["out", "main.app.js"];
@@ -186,22 +226,22 @@ const PM_TBF_DONE_RE = /\/\*bzl-offline:browserbar-fallback\*\//;
 
 /* ---- 1.4.4 (v3.0.0) 新锚点 ---- */
 const PM_B2_V3_TAIL = 'return await this._fetchCaps(e,t,o)}';
-const PM_B2_V3_TAIL_RE = /return await this\._fetchCaps\(e,t,[A-Za-z_$][\w$]*\)\}/;
+const PM_B2_V3_TAIL_RE = /return await this\._fetchCaps\([A-Za-z_$][\w$]*,[A-Za-z_$][\w$]*,[A-Za-z_$][\w$]*(?:,![01])?\)\}/;
 /* 1.4.698 起第三形参 o->i；用捕获组兼容所有版本 */
 const PM_B3_V3 = 'constructor(e,t,o,r,s){super();this.settingsService=t;this.logService=o;this.productService=r;this.authenticationService=s;';
-const PM_B3_V3_RE = /constructor\(e,t,([A-Za-z_$][\w$]*),r,s\)\{super\(\);this\.settingsService=t;this\.logService=\1;this\.productService=r;this\.authenticationService=s;/;
+const PM_B3_V3_RE = /constructor\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)\)\{super\(\);this\.settingsService=\2;this\.logService=\3;this\.productService=\4;this\.authenticationService=\5;/;
 const PM_B2_V3 = 'async getCapabilities(){let{backend:e,token:t}=await this._getBackendAndToken()';
-const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{...OCi,hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
+const PM_B2_V3_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
 const PM_B2_V3_DONE_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\/\{[^}]*hasMyth:!0/;
 /* 老版本（<=1.4.7 / 1.4.743）已有 bzl-offline:caps 短路对象但缺 hasMyth。
    doneRe 要求 hasMyth:!0 后它们会被判「未打」，而原锚点已被替换 → find 必须兼容旧短路对象就地升级。 */
 const PM_B2_V3_LEGACY_RE = /async getCapabilities\(\)\{return\/\*bzl-offline:caps\*\/\{[^}]*hasSuperMemory:!0[^}]*\}\}/;
 /* 1.4.763：capabilityService 重写为 _readIdentity/_readCaps，getCapabilities 不再读 _getBackendAndToken */
-const PM_B2_763_RE = /async getCapabilities\(\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);return \1\?this\._readCaps\(\1\):([A-Za-z_$][\w$]*)\}/;
+const PM_B2_763_RE = /async getCapabilities\(\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);return \1\?this\._readCaps\(\1(?:,\s*[A-Za-z_$][\w$]*=\s*![01])?\):([A-Za-z_$][\w$]*)\}/;
 /* 1.4.763：短路成不依赖任何局部对象名的 pro 能力视图（旧版 PM_B2_V3_ON 里的 ...OCi 在 763 不存在） */
 const PM_B2_763_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
 /* 1.4.763：构造器去掉 authenticationService=s 赋值，注入点挪到 productService=r; 之后 */
-const PM_B3_763_RE = /constructor\(e,t,([A-Za-z_$][\w$]*),r,s\)\{super\(\);this\.settingsService=t;this\.logService=\1;this\.productService=r;/;
+const PM_B3_763_RE = /constructor\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)\)\{super\(\);this\.settingsService=\2;this\.logService=\3;this\.productService=\4;/;
 /* 1.4.763：_gate 改读 _readIdentity()（不再是 _getBackendAndToken 解构） */
 const PM_GATE_763_RE = /async _gate\(e\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);/;
 /* 1.4.752 模式解锁：下拉数据源 t7l 本就含全部 8 模式（normal/plan/analyze/agent/entanglement/agent_teams/dark_selene/myth），
@@ -340,16 +380,16 @@ const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{(if\(this\.disposed(?:\|\|[^;]{0,
 /* 默认解锁：1.4.753 的能力门控全走 capabilityService._gate(e)，短路成 allowed 即全部功能放开 */
 const GATEALL_ANCHOR = 'async _gate(e){let{backend:t,token:n}=await this._getBackendAndToken();';
 const GATEALL_ON = 'async _gate(e){return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};let{backend:t,token:n}=await this._getBackendAndToken();';
-const GATEALL_DONE_RE = /async _gate\(e\)\{return\/\*bzl-offline:gate-all\*\/\{allowed:!0,reason:"ok",plan:"offline"\};/;
+const GATEALL_DONE_RE = /async _gate\([A-Za-z_$][\w$]*\)\{return\/\*bzl-offline:gate-all\*\/\{allowed:!0,reason:"ok",plan:"offline"\};/;
 /* 能力门两种形态：老版 _getBackendAndToken 解构 / 763 的 _readIdentity；统一在函数体开头插 return */
-const GATEALL_ANY_RE = /async _gate\(e\)\{let(?:\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\)| [A-Za-z_$][\w$]*=await this\._readIdentity\(\));/;
+const GATEALL_ANY_RE = /async _gate\([A-Za-z_$][\w$]*\)\{(?:let(?:\{backend:[^}]{0,24}\}=await this\._getBackendAndToken\(\)|[ ]?[A-Za-z_$][\w$]*=await this\._readIdentity\(\)));/;
 const GATEALL_RET = 'return/*bzl-offline:gate-all*/{allowed:!0,reason:"ok",plan:"offline"};';
 
 /* 默认解锁：Entanglement / Teams 模式锁由 brt({access,known}) 判定，恒 false 即全部可选 */
 const UNLOCKALL_ANCHOR = 'function brt({access:o,known:i}){return!i||o===null||o.enforced&&!o.unlocked}';
 const UNLOCKALL_ON = 'function brt({access:o,known:i}){return/*bzl-offline:unlock-all*/!1}';
 /* 各版本压缩器给模式锁函数的命名不同（1.4.753=brt、1.4.763=adt），用正则抓名字 */
-const UNLOCKALL_ANCHOR_RE = /function ([A-Za-z_$][\w$]*)\(\{access:o,known:i\}\)\{return!i\|\|o===null\|\|o\.enforced&&!o\.unlocked\}/;
+const UNLOCKALL_ANCHOR_RE = /function ([A-Za-z_$][\w$]*)\(\{access:([A-Za-z_$][\w$]*),known:([A-Za-z_$][\w$]*)\}\)\{return!\3\|\|\2===null\|\|\2\.enforced&&!\2\.unlocked\}/;
 const UNLOCKALL_DONE_RE = /bzl-offline:unlock-all/;
 
 /* 默认解锁：插件权限/市场等 9 处 _requireSignedIn 不再强求登录 */
@@ -485,7 +525,8 @@ function patchesWorkbench() {
         if (m763) return { start: m763.index, end: m763.index + m763[0].length, v: [true] };
         var mm = PM_B2_V3_LEGACY_RE.exec(s);
         if (mm) return { start: mm.index, end: mm.index + mm[0].length };
-        var p = s.indexOf(PM_B2_V3);
+        var mmOld = /async getCapabilities\(\)\{let\{backend:[A-Za-z_$][\w$]*,token:[A-Za-z_$][\w$]*\}=await this\._getBackendAndToken\(\)/.exec(s);
+        var p = mmOld ? mmOld.index : -1;
         if (p < 0) return null;
         var mt = PM_B2_V3_TAIL_RE.exec(s.slice(p));
         if (!mt) return null;
@@ -592,7 +633,7 @@ function patchesWorkbench() {
     ,{ id: "F35-gate-all", soft: 1, desc: "默认解锁：能力门控 _gate 恒 allowed（超级记忆/自定义服务商/云遥测/Myth 全放开）",
       replacement: GATEALL_ON, doneRe: GATEALL_DONE_RE,
       validate: function (t) { return GATEALL_ANY_RE.test(t); },
-      find: function (s) { var m = GATEALL_ANY_RE.exec(s); return m ? { start: m.index + "async _gate(e){".length, end: m.index + "async _gate(e){".length, v: [m[0].slice("async _gate(e){".length)] } : null; },
+      find: function (s) { var m = GATEALL_ANY_RE.exec(s); if (!m) return null; var head = /^async _gate\([A-Za-z_$][\w$]*\)\{/.exec(m[0]); if (!head) return null; var at = m.index + head[0].length; return { start: at, end: at, v: [m[0].slice(head[0].length)] }; },
       render: function (rep, loc) { return GATEALL_RET; } },
     { id: "F36-unlock-all", soft: 1, desc: "默认解锁：Entanglement/Teams 模式锁恒不锁",
       replacement: UNLOCKALL_ON, doneRe: UNLOCKALL_DONE_RE,
@@ -899,6 +940,11 @@ function syntaxCheck(file) {
 
 function applyAll(src, patches, lines, label) {
   var out = src, res = [], i, pt, loc, slice, rep;
+  /* 3.6.15：清理历史 B2 补丁里硬编码的 {...OCi,...} 展开（OCi 为压缩期临时变量名，跨版本不可引用） */
+  if (out.indexOf('/*bzl-offline:caps*/{...') >= 0) {
+    out = out.replace(/return\/\*bzl-offline:caps\*\/\{\.\.\.[A-Za-z_$][\w$]*,(hasSuperMemory:[^}]+)\}/g, 'return/*bzl-offline:caps*/{' + '$1}');
+    log(lines, "INFO", label + " B2-legacy-spread-cleanup: 已移除旧 {...var,...} 硬编码展开");
+  }
   for (i = 0; i < patches.length; i++) {
     pt = patches[i];
     if (!pt) continue;
@@ -1289,7 +1335,7 @@ function inspectRootUncached(root) {
   } catch (e) { out.state.checksum = { error: String(e && e.message) }; }
   var _ptxt = read(prod);
   var _pver = (new RegExp('"breezellVersion"\\s*:\\s*"([^"]+)"').exec(_ptxt) || [])[1] || "";
-  try { out.state.product = { controlUrlOff: _ptxt.indexOf(CTRL_OFF) >= 0, breezellVersion: _pver, supported: BREEZELL_SUPPORTED, supportedList: BREEZELL_SUPPORTED_LIST.join("/"), versionOk: isBreezellSupported(_pver) }; }
+  try { out.state.product = { controlUrlOff: _ptxt.indexOf(CTRL_OFF) >= 0, breezellVersion: _pver, supported: BREEZELL_SUPPORTED, supportedList: BREEZELL_SUPPORTED_LIST.join("/"), supportRange: BREEZELL_SUPPORT_RANGE.min + "-" + BREEZELL_SUPPORT_RANGE.max, supportTier: supportTier(_pver), versionOk: isBreezellSupported(_pver) }; }
   catch (e) { out.state.product = { error: String(e && e.message) }; }
   /* 内建扩展完整性：extensions 目录条目数 + theme-seti 是否在
      （历史事故：旧版清理穿过 junction 把安装目录该目录清空 -> 文件图标主题消失） */
@@ -1342,7 +1388,7 @@ function describeRoot(st) {
     stream: "stream=" + naText(["F22-stream-firstbyte", "F23-stream-text"], w.streamTmo ? "TUNABLE" : "fixed"),
     extNoise: "no14056=" + naText(["F17-suppress-14056"], w.extNo14056 ? "OFF" : "on"),
     product: "controlUrl=" + (pd.controlUrlOff ? "OFF" : "on"),
-    breezell: "breezell=" + (pd.breezellVersion || "?") + (isBreezellSupported(pd.breezellVersion) ? " (supported)" : " (untested, built for " + BREEZELL_SUPPORTED_LIST.join("/") + ")"),
+    breezell: "breezell=" + (pd.breezellVersion || "?") + (supportTier(pd.breezellVersion) === "verified" ? " (supported)" : supportTier(pd.breezellVersion) === "compatible" ? " (compatible)" : " (untested, built for " + BREEZELL_SUPPORTED_LIST.join("/") + ")"),
     builtin: defaultBuiltinText(st.state.builtin),
     agentHost: "caps=" + (ag.capsPro ? "PRO" : "off") + " gate=" + naText(["D2-agenthost-gate-off"], ag.gateOff ? "OFF" : "on") +
                " tokenView=" + (ag.tokenViewPro ? "PRO" : "raw"),
@@ -1453,6 +1499,9 @@ module.exports = {
   builtinInfo: builtinInfo,
   BREEZELL_SUPPORTED: BREEZELL_SUPPORTED,
   BREEZELL_SUPPORTED_LIST: BREEZELL_SUPPORTED_LIST,
+  BREEZELL_SUPPORT_RANGE: BREEZELL_SUPPORT_RANGE,
+  supportTier: supportTier,
+  coreCompat: coreCompat,
   isBreezellSupported: isBreezellSupported,
   productStamp: productStamp,
   PM_PURGE_RE: PM_PURGE_RE, defaultBuiltinText: defaultBuiltinText, augmentTheme: augmentTheme
