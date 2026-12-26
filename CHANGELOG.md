@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 3.6.14 — 2026-12-26
+- **1.4.773 热更新适配**。官方 `current.json` 切到 `1.4.773-afef150fbb4f`（previousVersion 1.4.771，基线仍 1.4.7，sha256 `afef150fbb4f3846596046f767a2d7ea2dc7ae5082644275b3fa1ba29c0992ab`），打补丁后 workbench 文件 30804634 B。先跑 `patchCli plan` 对比 1.4.771 与 1.4.773：93 个补丁位命中/跳过集合零差异（未命中项全是 1.4.771 起就 `soft` 跳过的旧补丁），F34 周期下限 771 新形态原样命中，无需改锚点。`brt(` 计数 0→2 经核实是 `new brt(` 代码片段编辑类撞了压缩变量名，与模式锁无关。
+- **补丁状态全绿**：apply 三根（安装基线 1.4.7 / 1.4.773 / 1.4.771）后 `unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`net queue=6/merge/20s`、`poll2 term=10m presence=10m floor=ALL`（安装基线无 periodic 服务 presence=30s）、`prompts sys=EDITABLE cfgChannel=ON bridge=v2 nonce=HOOK`、`checksum OK`、语法预检 OK；`breezell=1.4.773 (supported)` / 1.4.771 `(supported)`。桥内 `BreezellOffline.version` 已用 3.6.14 CLI 重跑 apply 对齐。
+- 三处 bump 3.6.14（`package.json` / `appPatcher.js VERSION` / `extension.vsixmanifest` 两处）；`BREEZELL_SUPPORTED=1.4.773`，支持列表扩到 1.4.753/1.4.756/1.4.757/1.4.763/1.4.765/1.4.771/1.4.773；装机 `local.breezell-offline-3.6.14`（20 文件 782,836 B，extensions.json 21 条 0 null）；产物 `breezell-offline-3.6.14.vsix` 262,266 B / 22 entries / sha256 `78f8d604e4bf3ca540b3f582d800343a9344d56458f9c975e283bbd6e681406a`。
 ## 3.6.13 — 2026-12-24
 - **1.4.771 热更新适配**。官方 `current.json` 切到 `1.4.771-a1c450871df6`（previousVersion 1.4.765，基线仍 1.4.7）；workbench 30,729,084 B。对比 765 锚点：`_gate(` 7/7、`getCapabilities` 32/32、`_requireSignedIn` 9/9、`entanglementAccess` 2/2 一致；变化点是 periodic service `register(i){if(this.disposed||i.token?.isCancellationRequested)return z.None;if(!(i.everyMs>0))...}` 多了前置条件，`BreezellNotSignedIn` 从 0→1。
 - **F34-periodic-floor 正则兼容 771 前置语句**：`PERIODIC_ANCHOR_RE` 用第二捕获组吃可选的 `if(this.disposed||...)return ...;`，render 原样拼回，只把 `everyMs` 钳到 10 分钟；771 上 apply 后 `status` 三根全绿：`poll2 term=10m presence=10m floor=ALL`、`net queue=6/merge/20s`、`unlock capsGate=ALLOWED modeLock=OFF signinReq=OFF`、`breezell=1.4.771 (supported)` / 1.4.765 (supported)、`checksum OK`；语法预检 OK。
