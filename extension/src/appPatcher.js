@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.17";
+const VERSION = "3.6.18";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.777";
 /* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */
@@ -1484,7 +1484,39 @@ function planRoot(root, lines) {
   return out;
 }
 
+/* 补丁戳（含扩展版本）：用于安装/启动/升级后判断是否需要自动跑 CLI 补丁，避免反复扫 27MB 文件。 */
+const STAMP_REL = ["out/main.app.js", "out/main.electron.js", "out/vs/workbench/workbench.desktop.main.js",
+  "out/vs/workbench/contrib/breezell/node/agentHostMain.js", "product.json"];
+const STAMP_FILE = ".breezell-offline-stamp.json";
+function sigOf(root) {
+  var o = {};
+  for (var i = 0; i < STAMP_REL.length; i++) {
+    try { var st = fs.statSync(path.join(root, STAMP_REL[i])); o[STAMP_REL[i]] = st.size + ":" + Math.floor(st.mtimeMs); }
+    catch (e) { o[STAMP_REL[i]] = "none"; }
+  }
+  return o;
+}
+function stampMatch(root) {
+  try {
+    var j = JSON.parse(fs.readFileSync(path.join(root, STAMP_FILE), "utf8"));
+    if (!j || !j.sig || j.version !== VERSION) return false;
+    var cur = sigOf(root);
+    for (var k in cur) if (cur[k] !== j.sig[k]) return false;
+    return true;
+  } catch (e) { return false; }
+}
+function writeStamp(root) {
+  try {
+    fs.writeFileSync(path.join(root, STAMP_FILE), JSON.stringify({ at: new Date().toISOString(), version: VERSION, sig: sigOf(root) }), "utf8");
+    return true;
+  } catch (e) { return false; }
+}
+function dropStamp(root) {
+  try { fs.unlinkSync(path.join(root, STAMP_FILE)); } catch (e) {}
+}
+
 module.exports = {
+  STAMP_FILE: STAMP_FILE, STAMP_REL: STAMP_REL, sigOf: sigOf, stampMatch: stampMatch, writeStamp: writeStamp, dropStamp: dropStamp,
   sumOf: sumOf, dropInspect: dropInspect, rootSig: rootSig,
   syntaxCheck: syntaxCheck,
   checkText: checkText,

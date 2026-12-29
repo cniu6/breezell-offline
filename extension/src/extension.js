@@ -183,99 +183,49 @@ function applySettings(obj) {
   return { ok: failed.length === 0, failed: failed, applied: applied };
 }
 
-/* ---- 补丁戳：把「4 个目标文件的 size:mtime」记到各根下，命中就直接跳过整根 ----
- * 目的：扩展宿主启动阶段不做 4×27MB 的同步读，避免被判 unresponsive 后进安全模式。 */
-var STAMP_REL = ["out/main.app.js", "out/vs/workbench/workbench.desktop.main.js",
-  "out/vs/workbench/contrib/breezell/node/agentHostMain.js", "product.json"];
-var STAMP_FILE = ".breezell-offline-stamp.json";
+/* ---- 补丁戳 helper 直接复用 appPatcher.js（含扩展版本，供 CLI 与扩展宿主共用） ---- */
+var STAMP_REL = P.STAMP_REL;
+var STAMP_FILE = P.STAMP_FILE;
+var sigOf = P.sigOf;
+var stampMatch = P.stampMatch;
+var writeStamp = P.writeStamp;
+var dropStamp = P.dropStamp;
 
-function sigOf(root) {
-  var o = {};
-  for (var i = 0; i < STAMP_REL.length; i++) {
-    try { var st = fs.statSync(path.join(root, STAMP_REL[i])); o[STAMP_REL[i]] = st.size + ":" + Math.floor(st.mtimeMs); }
-    catch (e) { o[STAMP_REL[i]] = "none"; }
-  }
-  return o;
-}
-
-function stampMatch(root) {
-  try {
-    var j = JSON.parse(fs.readFileSync(path.join(root, STAMP_FILE), "utf8"));
-    if (!j || !j.sig) return false;
-    var cur = sigOf(root);
-    for (var k in cur) if (cur[k] !== j.sig[k]) return false;
-    return true;
-  } catch (e) { return false; }
-}
-
-function writeStamp(root) {
-  try {
-    fs.writeFileSync(path.join(root, STAMP_FILE), JSON.stringify({ at: new Date().toISOString(), sig: sigOf(root) }), "utf8");
-  } catch (e) {}
-}
-
-function dropStamp(root) {
-  try { fs.unlinkSync(path.join(root, STAMP_FILE)); } catch (e) {}
-}
-
+/* PATCH_GUARD.blocked 仅在「自动 CLI 补丁 + 提权补丁都未完成」时置 true，
+ * 不再因为扩展宿主自己写不了 current.json/程序目录就永久挂出写保护警告。 */
 var PATCH_GUARD = { blocked: false, at: "", msg: "" };
+var _cliBusy = false;
 function guardCmd() { return 'node "' + path.join(__dirname, 'patchCli.js') + '" apply'; }
+function guardClear() { PATCH_GUARD.blocked = false; PATCH_GUARD.at = ""; PATCH_GUARD.msg = ""; }
+function guardFail(msg) {
+  PATCH_GUARD.blocked = true;
+  PATCH_GUARD.at = new Date().toISOString();
+  PATCH_GUARD.msg = String(msg || "自动补丁失败").slice(0, 180);
+  flog("auto-patch blocked/failed: " + PATCH_GUARD.msg);
+  try { _stateCache.at = 0; pushPanel(true); } catch (e) {}
+}
 function guardTrip(e) {
   var m = String((e && e.message) || e || "");
-  if (m.indexOf("may not reach") < 0 && m.indexOf("EACCES") < 0) return false;
-  if (!PATCH_GUARD.blocked) {
-    PATCH_GUARD.blocked = true; PATCH_GUARD.at = new Date().toISOString(); PATCH_GUARD.msg = m;
-    flog("runtime write blocked by official guard: " + m.slice(0, 200));
-  }
+  if (m.indexOf("may not reach") < 0 && m.indexOf("EACCES") < 0 && m.indexOf("EPERM") < 0) return false;
+  flog("in-host fs write restricted, delegating to external CLI: " + m.slice(0, 160));
   return true;
 }
+function parseCliSummary(stdout) {
+  var m = /SUMMARY\s+changed=(\d+)\s+errors=(\d+)/.exec(String(stdout || ""));
+  return { changed: m ? parseInt(m[1], 10) : 0, errors: m ? parseInt(m[2], 10) : 0 };
+}
+function isPermOrBusyErr(text) {
+  return /EACCES|EPERM|EBUSY|ETXTBSY|may not reach|Access is denied|拒绝访问|being used by another process|另一个程序正在使用/i.test(String(text || ""));
+}
 function runPatch(quiet) {
-  const lines = [];
-  const list = targets.allTargets({ installDir: cfg().installDir });
-  const summary = [];
-  let changedTotal = 0, notfound = 0, mismatch = 0, skipped = 0;
-  for (const t of list) {
-    /* 快速跳过：4 个目标文件的 size:mtime 与上次成功打补丁时一致 -> 不读 27MB 巨文件 */
-    if (stampMatch(t.root)) { skipped++; summary.push({ label: t.label, root: t.root, changed: [], skipped: true }); continue; }
-    let r;
-    try { r = P.patchRoot(t.root, lines); }
-    catch (e) { if (guardTrip(e)) { summary.push({ label: t.label, root: t.root, changed: [], blocked: true }); break; } throw e; }
-    if (r && r.errors && r.errors.length) {
-      var _es = r.errors.join(" ");
-      if (_es.indexOf("may not reach") >= 0 || _es.indexOf("EACCES") >= 0) {
-        guardTrip(_es);
-        summary.push({ label: t.label, root: t.root, changed: [], blocked: true });
-        break;
-      }
-    }
-    if (!r.errors || r.errors.length === 0) writeStamp(t.root);
-    changedTotal += r.changed.length;
-    for (const it of r.results) {
-      if (it.status === "notfound") notfound++;
-      if (it.status === "mismatch") mismatch++;
-    }
-    summary.push({ label: t.label, root: t.root, changed: r.changed });
-  }
-  lines.forEach(say);
-  say("");
-  say("[" + new Date().toISOString() + "] \u6253\u8865\u4e01\u5b8c\u6210\uff1a" + list.length + " \u4e2a\u8fd0\u884c\u65f6\u76ee\u5f55\uff08\u8df3\u8fc7 " + skipped + " \u4e2a\u672a\u53d8\u5316\uff09\uff0c\u5199\u5165 " + changedTotal + " \u4e2a\u6587\u4ef6\uff0c\u951a\u70b9\u7f3a\u5931 " + notfound + " \uff0c\u4e0d\u5339\u914d " + mismatch + "\u3002");
-  flog("apply patch=" + list.length + " roots, skipped=" + skipped + ", written=" + changedTotal + ", notfound=" + notfound + ", mismatch=" + mismatch);
-  if (!quiet) {
-    ch().show(true);
-    const msg = "\u6253\u8865\u4e01\u5b8c\u6210\uff1a" + list.length + " \u4e2a\u76ee\u5f55\uff0c\u5199\u5165 " + changedTotal + " \u4e2a\u6587\u4ef6\u3002" + (changedTotal > 0 ? "\u8bf7\u5b8c\u5168\u91cd\u542f Breezell\u3002" : "\u5df2\u662f\u6700\u65b0\u72b6\u6001\u3002");
-    vscode.window.showInformationMessage(msg, "\u91cd\u542f Breezell").then(function (p) {
-      if (p) vscode.commands.executeCommand("workbench.action.reloadWindow");
-    });
-  }
-  return { list: list, summary: summary, changedTotal: changedTotal, notfound: notfound, mismatch: mismatch };
+  return runCliPatchAsync(["apply"], { auto: false, quiet: !!quiet, allowElevate: true });
 }
 
-/* 外部注入：新版 Breezell 给程序目录加了写保护，扩展宿主写不进去。
- * 做法：落一个 .cmd 到临时目录，用独立 cmd 窗口执行 —— 先杀 Breezell（释放文件句柄），
- * 再用 node / ELECTRON_RUN_AS_NODE 跑 patchCli apply，最后把 Breezell 重新拉起来。
- * 窗口是 detached 的，所以杀掉 Breezell 不会把它一起带走。 */
-function injectCmdPath() {
-  return path.join(process.env.TEMP || process.env.TMP || "C:\\Windows\\Temp", "breezell-offline-inject.cmd");
+/* 外部注入（提权 / 重启版）：生成 UTF-8 BOM PowerShell 脚本。
+ * - restart=false：RunAs 隐藏静默提权，仅弹系统 UAC，不杀 Breezell、不弹黑框；
+ * - restart=true：RunAs 隐藏关 Breezell -> 注入 -> 清 ELECTRON_RUN_AS_NODE -> 经 explorer.exe 重启（保持普通权限），零 pause 卡窗。 */
+function injectPs1Path() {
+  return path.join(process.env.TEMP || process.env.TMP || "C:\\Windows\\Temp", "breezell-offline-inject.ps1");
 }
 function breezellExePath() {
   var exe = process.execPath;
@@ -287,114 +237,174 @@ function breezellExePath() {
   } catch (e) {}
   return exe;
 }
-function writeInjectCmd(extraArgs) {
+function psQuote(s) { return "'" + String(s || "").replace(/'/g, "''") + "'"; }
+function writeInjectPs1(cliArgs, opts) {
+  opts = opts || {};
   var exe = breezellExePath();
   var cli = path.join(__dirname, "patchCli.js");
-  var args = (extraArgs || "apply");
-  var L = [];
-  L.push("@echo off");
-  L.push("chcp 65001 >nul 2>&1");
-  L.push("title Breezell 离线补丁 · 外部注入");
-  L.push("setlocal");
-  L.push('set "EXE=' + exe + '"');
-  L.push('set "CLI=' + cli + '"');
-  L.push("echo ==============================================");
-  L.push("echo  Breezell 离线补丁 - 外部注入（自动版）");
-  L.push("echo  EXE: %EXE%");
-  L.push("echo ==============================================");
-  L.push("echo.");
-  L.push("echo [1/4] 结束 Breezell 进程（释放程序文件的写句柄）...");
-  L.push("taskkill /IM Breezell.exe /F >nul 2>&1");
-  L.push("timeout /t 3 /nobreak >nul");
-  L.push("echo [2/4] 开始注入补丁...");
-  L.push("echo.");
-  L.push("");
-  L.push('set "ELECTRON_RUN_AS_NODE=1"');
-  L.push('"%EXE%" "%CLI%" ' + args);
-  L.push("set RC=%ERRORLEVEL%");
-  L.push('set "ELECTRON_RUN_AS_NODE="');
-  L.push("where node >nul 2>&1");
-  L.push("if not \"%RC%\"==\"0\" if not errorlevel 1 (");
-  L.push("  echo.");
-  L.push("  echo [2b] 内置 node 模式失败，改用系统 node 再试一次...");
-  L.push('  node "%CLI%" ' + args);
-  L.push("  set RC=%ERRORLEVEL%");
-  L.push(")");
-  L.push("echo.");
-  L.push("echo [3/4] 注入结束，返回码 %RC%");
-  L.push("echo [4/4] 重新启动 Breezell...");
-  L.push('start "" "%EXE%"');
-  L.push("echo.");
-  L.push("echo 全部完成。这个窗口可以关掉了（按任意键关闭）。");
-  L.push("pause >nul");
-  L.push("endlocal");
-  var txt = L.join("\r\n") + "\r\n";
-  var f = injectCmdPath();
-  fs.writeFileSync(f, txt, "utf8");
+  var argsArr = Array.isArray(cliArgs) ? cliArgs : [String(cliArgs || "apply")];
+  var psArgs = argsArr.map(psQuote).join(", ");
+  var restart = !!opts.restart;
+  var L = [
+    "$ErrorActionPreference = 'Continue'",
+    "$exe = " + psQuote(exe),
+    "$cli = " + psQuote(cli),
+    "$log = " + psQuote(LOG_FILE),
+    "$cliArgs = @(" + psArgs + ")",
+    "function Log($m) { try { ('[' + (Get-Date).ToUniversalTime().ToString('o') + '] [elevated] ' + $m) | Out-File -FilePath $log -Append -Encoding utf8 } catch {} }",
+    "Log ('start args=' + ($cliArgs -join ' ') + ' restart=" + (restart ? "1" : "0") + "')"
+  ];
+  if (restart) {
+    L.push("Get-Process -Name Breezell -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue");
+    L.push("Start-Sleep -Seconds 2");
+  }
+  L.push("$rc = 1");
+  L.push("$nodeCmd = Get-Command node -ErrorAction SilentlyContinue");
+  L.push("if ($nodeCmd) {");
+  L.push("  $out = & $nodeCmd.Source $cli @cliArgs 2>&1 | Out-String");
+  L.push("  $rc = $LASTEXITCODE");
+  L.push("  Log ('node rc=' + $rc + ' ' + ($out.Trim() -replace '\\r?\\n',' | ').Substring(0, [Math]::Min(400, $out.Trim().Length)))");
+  L.push("}");
+  L.push("if ($rc -ne 0) {");
+  L.push("  $env:ELECTRON_RUN_AS_NODE = '1'");
+  L.push("  $out2 = & $exe $cli @cliArgs 2>&1 | Out-String");
+  L.push("  $rc = $LASTEXITCODE");
+  L.push("  Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue");
+  L.push("  Log ('electron-node rc=' + $rc + ' ' + ($out2.Trim() -replace '\\r?\\n',' | ').Substring(0, [Math]::Min(400, $out2.Trim().Length)))");
+  L.push("}");
+  if (restart) {
+    L.push("Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue");
+    L.push("if (Test-Path $exe) { Start-Process explorer.exe -ArgumentList ('\"' + $exe + '\"') }");
+  }
+  L.push("Log ('done rc=' + $rc)");
+  L.push("exit $rc");
+  var f = injectPs1Path();
+  fs.writeFileSync(f, "\uFEFF" + L.join("\r\n") + "\r\n", "utf8");
   return f;
 }
-function runExternalInject(extraArgs) {
-  var bat;
-  try { bat = writeInjectCmd(extraArgs); }
-  catch (e) { flog("external inject: write cmd failed " + String(e && e.message)); vscode.window.showErrorMessage("外部注入失败：写不了命令脚本 " + String(e && e.message)); return false; }
-  try {
-    var child = CP.spawn("cmd.exe", ["/c", "start", "", "cmd.exe", "/k", '"' + bat + '"'], {
-      detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true
-    });
-    child.unref();
-  } catch (e) {
-    flog("external inject: spawn failed " + String(e && e.message));
-    vscode.window.showErrorMessage("外部注入失败：拉不起命令行 " + String(e && e.message));
-    return false;
+function runElevatedInject(cliArgs, opts) {
+  opts = opts || {};
+  var argsArr = Array.isArray(cliArgs) ? cliArgs : String(cliArgs || "apply").trim().split(/\s+/).filter(Boolean);
+  if (!argsArr.length) argsArr = ["apply"];
+  var ps1;
+  try { ps1 = writeInjectPs1(argsArr, opts); }
+  catch (e) { guardFail("写入提权脚本失败：" + String(e && e.message)); return false; }
+  if (opts.restart) {
+    var cmdRestart = "try { Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," + psQuote(ps1) + " } catch { exit 1223 }";
+    try {
+      var child = CP.spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmdRestart], {
+        detached: true, stdio: "ignore", windowsHide: true
+      });
+      child.unref();
+      flog("elevated restart inject spawned: " + ps1);
+      vscode.window.setStatusBarMessage("正在提权注入补丁并自动重启 Breezell…", 5000);
+      return true;
+    } catch (e) {
+      guardFail("拉起提权脚本失败：" + String(e && e.message));
+      return false;
+    }
   }
-  flog("external inject: spawned " + bat);
-  vscode.window.showInformationMessage("已弹出命令行窗口：会自动关掉 Breezell → 注入补丁 → 再启动 Breezell。看到「全部完成」就说明好了。", "知道了");
-  return true;
+  var cmdWait = "try { $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," + psQuote(ps1) + "; exit $p.ExitCode } catch { Write-Error $_.Exception.Message; exit 1223 }";
+  flog("elevated silent inject starting: " + ps1);
+  return new Promise(function (resolve) {
+    CP.execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmdWait], {
+      windowsHide: true, timeout: 180000
+    }, function (err, stdout, stderr) {
+      if (!err) {
+        guardClear();
+        _stateCache.at = 0;
+        try { pushPanel(true); } catch (e) {}
+        flog("elevated silent inject ok");
+        if (!opts.quiet) {
+          vscode.window.showInformationMessage("已提权完成离线补丁注入。重启 Breezell 后生效。", "立即重启", "稍后")
+            .then(function (p) { if (p === "立即重启") restartApp(); });
+        }
+        return resolve({ ok: true, elevated: true });
+      }
+      var code = err && typeof err.code === "number" ? err.code : 1;
+      var msg = code === 1223 ? "已取消系统提权授权（UAC），可点击重试" : ("提权注入未完成：" + String(stderr || err.message || code).trim().slice(0, 120));
+      guardFail(msg);
+      resolve({ ok: false, elevated: true, code: code, error: msg });
+    });
+  });
+}
+function runExternalInject(extraArgs) {
+  return runElevatedInject(extraArgs || ["apply"], { restart: true, manual: true });
+}
+function runCliPatchAsync(cliArgs, opts) {
+  opts = opts || {};
+  var argsArr = Array.isArray(cliArgs) ? cliArgs : [String(cliArgs || "apply")];
+  if (_cliBusy) return Promise.resolve({ ok: false, busy: true });
+  _cliBusy = true;
+  var cli = path.join(__dirname, "patchCli.js");
+  var exe = breezellExePath();
+  function execNode(bin, args, extraEnv, cb) {
+    CP.execFile(bin, args, {
+      encoding: "utf8",
+      timeout: 180000,
+      maxBuffer: 8 * 1024 * 1024,
+      windowsHide: true,
+      env: Object.assign({}, process.env, extraEnv || {})
+    }, cb);
+  }
+  return new Promise(function (resolve) {
+    function finish(err, stdout, stderr, via) {
+      _cliBusy = false;
+      var sum = parseCliSummary(stdout);
+      var outText = String(stdout || "") + "\n" + String(stderr || "");
+      if (!err && sum.errors === 0) {
+        guardClear();
+        _stateCache.at = 0;
+        flog("cli " + argsArr.join(" ") + " ok via=" + via + " changed=" + sum.changed);
+        try { pushPanel(true); } catch (e) {}
+        if (!opts.quiet) {
+          if (argsArr[0] === "restore") {
+            vscode.window.showInformationMessage("已还原 " + sum.changed + " 个文件，请重启 Breezell。", "立即重启", "稍后")
+              .then(function (p) { if (p === "立即重启") restartApp(); });
+          } else if (sum.changed > 0) {
+            vscode.window.showInformationMessage("已自动注入离线补丁（" + sum.changed + " 个文件）。重启 Breezell 生效。", "立即重启", "稍后")
+              .then(function (p) { if (p === "立即重启") restartApp(); });
+          } else if (!opts.auto) {
+            vscode.window.showInformationMessage("补丁已是最新状态。");
+          }
+        }
+        return resolve({ ok: true, changed: sum.changed, errors: 0, via: via });
+      }
+      var errMsg = String((err && err.message) || stderr || ("errors=" + sum.errors)).trim();
+      flog("cli " + argsArr.join(" ") + " failed via=" + via + ": " + errMsg.slice(0, 260));
+      if (opts.allowElevate !== false && isPermOrBusyErr(outText + "\n" + errMsg)) {
+        var isBusy = /EBUSY|ETXTBSY|being used by another process|另一个程序正在使用/i.test(outText + "\n" + errMsg);
+        return resolve(runElevatedInject(argsArr, { restart: isBusy, quiet: opts.quiet }));
+      }
+      guardFail("自动补丁未完成：" + errMsg.slice(0, 120));
+      resolve({ ok: false, changed: sum.changed, errors: sum.errors || 1, error: errMsg });
+    }
+    execNode("node", [cli].concat(argsArr), { ELECTRON_RUN_AS_NODE: "" }, function (err, stdout, stderr) {
+      if (err && err.code === "ENOENT") {
+        execNode(exe, [cli].concat(argsArr), { ELECTRON_RUN_AS_NODE: "1" }, function (e2, o2, s2) {
+          finish(e2, o2, s2, "electron-node");
+        });
+        return;
+      }
+      finish(err, stdout, stderr, "node");
+    });
+  });
 }
 
-/* 启动期自动补丁：逐根、间隔执行，避免一次同步读 4×27MB 把扩展宿主拖到 unresponsive
- * （Breezell 的 ExtHealth 会在宿主卡住后 8s 提示、45s 升级，容易误触安全模式）。 */
-var _deferredBusy = false;
+/* 启动/安装期自动补丁：直接异步跑独立 CLI，不阻塞扩展宿主且不受扩展宿主 fs 写拦截影响。 */
 function runPatchDeferred() {
-  if (_deferredBusy) return;
-  if (PATCH_GUARD.blocked) return; /* 1.4.51+ 扩展宿主写保护：改由外部 CLI 打补丁 */
+  if (_cliBusy) return;
   try { if (readCfg().memory && readCfg().memory.autoSync) memSync(true); } catch (e) {}
-  _deferredBusy = true;
   var list;
-  try { list = targets.allTargets({ installDir: cfg().installDir }); } catch (e) { _deferredBusy = false; return; }
+  try { list = targets.allTargets({ installDir: cfg().installDir }); } catch (e) { return; }
   var todo = list.filter(function (t) { return !stampMatch(t.root); });
-  if (!todo.length) { _deferredBusy = false; flog("auto-patch deferred: 全部命中补丁戳，跳过"); return; }
-  var i = 0;
-  function step() {
-    if (i >= todo.length) { _deferredBusy = false; flog("auto-patch deferred: done"); return; }
-    var t = todo[i++];
-    try {
-      var lines = [];
-      var r = P.patchRoot(t.root, lines);
-      if (!r.errors || r.errors.length === 0) writeStamp(t.root);
-      flog("auto-patch deferred: " + t.label + " changed=" + r.changed.length);
-      lines.filter(function (l) { return l.indexOf("[ERROR]") >= 0; }).forEach(function (l) { flog(l); });
-    } catch (e) { flog("auto-patch deferred failed: " + String(e && e.message)); }
-    setTimeout(step, 400);
-  }
-  setTimeout(step, 200);
+  if (!todo.length) { guardClear(); flog("auto-patch deferred: 全部命中补丁戳，跳过"); return; }
+  flog("auto-patch deferred: " + todo.length + " root(s) need patch -> running silent CLI");
+  runCliPatchAsync(["apply"], { auto: true, quiet: false, allowElevate: true });
 }
 
 function runRestore() {
-  const lines = [];
-  const list = targets.allTargets({ installDir: cfg().installDir });
-  let n = 0;
-  for (const t of list) {
-    dropStamp(t.root);
-    const r = P.restoreRoot(t.root, lines);
-    n += r.restored.length;
-  }
-  lines.forEach(say);
-  say("[" + new Date().toISOString() + "] \u8fd8\u539f\u5b8c\u6210\uff1a" + n + " \u4e2a\u6587\u4ef6\u3002");
-  flog("restore files=" + n);
-  ch().show(true);
-  vscode.window.showInformationMessage("\u5df2\u8fd8\u539f " + n + " \u4e2a\u6587\u4ef6\uff0c\u8bf7\u91cd\u542f Breezell\u3002");
-  return n;
+  return runCliPatchAsync(["restore"], { auto: false, quiet: false, allowElevate: true });
 }
 
 /* \u5f7b\u5e95\u6e05\u7406\uff1a\u8fd8\u539f + \u5220\u9664\u5907\u4efd\u76ee\u5f55\uff08\u4e0d\u53ef\u9006\uff01\uff09 */
@@ -1052,7 +1062,7 @@ function buildState(force) {
   try { logTail = readTail(LOG_FILE, 65536, 40); } catch (e) {}
   var mc = readModels();
   var _curTier = 'verified'; for (var _ri = 0; _ri < rows.length; _ri++) { if (String(rows[_ri].label || '').indexOf('current') >= 0) { _curTier = rows[_ri].supportTier || 'verified'; break; } }
-  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, supportedRange: (P.BREEZELL_SUPPORT_RANGE ? P.BREEZELL_SUPPORT_RANGE.min + '-' + P.BREEZELL_SUPPORT_RANGE.max : ''), currentTier: _curTier, guard: { blocked: PATCH_GUARD.blocked, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit, owners: (_cmpHit.length ? compatOwners() : []) }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
+  var out = { cmd: "state", version: P.VERSION, supported: P.BREEZELL_SUPPORTED, supportedRange: (P.BREEZELL_SUPPORT_RANGE ? P.BREEZELL_SUPPORT_RANGE.min + '-' + P.BREEZELL_SUPPORT_RANGE.max : ''), currentTier: _curTier, guard: { blocked: PATCH_GUARD.blocked, busy: _cliBusy, at: PATCH_GUARD.at, msg: PATCH_GUARD.msg, cmd: guardCmd() }, compat: { shared: _cmpCur, roots: _cmpHit, owners: (_cmpHit.length ? compatOwners() : []) }, allOk: allOk, rows: rows, cfg: c, base: readBaseline(),
     modelsMeta: { count: mc.count, source: mc.source },
     hot: hotStatus(false), official: readOfficialSettings(), officialFile: SETTINGS_FILE, opsFile: OPS_FILE, switchSpec: SWITCH_SPEC, switchKinds: SWITCH_KINDS, switchPrefs: (readCfg().official || {}), cloud: cloudMeta(), perf: perfInfo(),
     nonce: readNonce(), nonceFile: NONCE_FILE,
@@ -1282,10 +1292,10 @@ function handlePanelMsg(m) {
         .then(function (p) { if (p) reloadWin(); });
       return pushPanel();
     }
-    if (m.cmd === "apply") { if (PATCH_GUARD.blocked) { runExternalInject(); return pushPanel(); } runPatch(false); return pushPanel(); }
-    if (m.cmd === "applyExt") { runExternalInject(); return pushPanel(); }
+    if (m.cmd === "apply") { runPatch(false); return pushPanel(); }
+    if (m.cmd === "applyExt") { runExternalInject(["apply"]); return pushPanel(); }
 
-    if (m.cmd === "restore") { if (PATCH_GUARD.blocked) { runExternalInject("restore"); return pushPanel(); } runRestore(); return pushPanel(); }
+    if (m.cmd === "restore") { runRestore(); return pushPanel(); }
     if (m.cmd === "movePanel") { try { vscode.window.showInformationMessage("完整面板已在 Box 空间「离线补丁控制台」中，无其他入口。"); } catch (e) {} return; }
     if (m.cmd === "openCfg") { vscode.env.openExternal(vscode.Uri.file(CFG_FILE)); return; }
     if (m.cmd === "openLog") { vscode.env.openExternal(vscode.Uri.file(LOG_FILE)); return; }
@@ -1486,8 +1496,8 @@ function handlePanelMsg(m) {
         } catch (e) { flog("titlebarFix layout failed: " + String(e && e.message)); }
       }
       if (which === "repatch") {
-        if (PATCH_GUARD.blocked) { runExternalInject(); done.push("已弹出外部注入窗口"); }
-        else { runPatch(false); done.push("已重打补丁"); }
+        runPatch(false);
+        done.push("已触发自动补丁");
       }
       flog("titlebarFix " + which + " -> " + (done.join("; ") || "no-op"));
       if (done.length) vscode.window.setStatusBarMessage(done.join(" · "), 2500);
@@ -1628,33 +1638,35 @@ function runHotInstall(explicitVersion, product, opts) {
     if (!res.ok) throw new Error(res.error || "安装失败");
     flog("hot installed " + res.version + " -> " + res.dirName);
     HOT_CACHE = { at: 0, val: null };
-    /* 3.6.16：对新运行时根打补丁，优先用脱离扩展宿主写保护的独立 node 子进程跑 patchCli apply <res.dir>；
-     * 子进程不可用或失败再走原进程内 patchRoot，仍被官方写保护拦截则走外部注入 .cmd（先关 Breezell 再注入重启）。 */
-    var patchOk = false, patchMsg = "";
+    /* 3.6.18：对新运行时根打补丁，统一走静默 CLI（node -> electron-node 兜底），修复原 pr 未定义异常；
+     * 权限/占用失败时自动转入静默 UAC 提权注入。 */
+    var patchOk = false, changedCount = 0;
     try {
       var _cli = path.join(__dirname, "patchCli.js");
-      var _np = CP.execFileSync("node", [_cli, "apply", res.dir], { encoding: "utf8", timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "" }) });
-      flog("hot-patch child ok: " + String(_np).slice(-300));
-      patchOk = true; writeStamp(res.dir);
+      var _np;
+      try {
+        _np = CP.execFileSync("node", [_cli, "apply", res.dir], { encoding: "utf8", timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "" }) });
+      } catch (eNode) {
+        if (eNode && eNode.code === "ENOENT") {
+          _np = CP.execFileSync(breezellExePath(), [_cli, "apply", res.dir], { encoding: "utf8", timeout: 180000, windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "1" }) });
+        } else throw eNode;
+      }
+      var _sum = parseCliSummary(_np);
+      changedCount = _sum.changed;
+      patchOk = _sum.errors === 0;
+      flog("hot-patch child ok: changed=" + changedCount + " errors=" + _sum.errors);
+      if (patchOk) guardClear();
     } catch (ce) {
       flog("hot-patch child failed: " + String(ce && (ce.stderr || ce.message || ce)).slice(0, 300));
-      var lines = [];
-      try {
-        var pr = P.patchRoot(res.dir, lines);
-        lines.forEach(function (l) { flog("hot-patch: " + l); });
-        patchOk = !(pr.errors && pr.errors.length);
-        if (patchOk) writeStamp(res.dir);
-      } catch (pe) { patchMsg = String(pe && pe.message || pe); }
     }
     _hotInstalling = false;
     if (!patchOk) {
-      flog("hot-patch: in-host patching blocked/failed, fallback to external inject cmd");
-      var _pushed = false;
-      try { runExternalInject(); _pushed = true; } catch (e) {}
-      pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: 0, externalInject: _pushed });
-      if (_pushed) { return; }
+      flog("hot-patch: silent CLI failed, delegating to elevated silent inject");
+      runElevatedInject(["apply", res.dir], { restart: false, quiet: false });
+      pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: 0, elevated: true });
+      return;
     }
-    pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: pr.changed.length });
+    pushHot({ stage: "installed", version: res.version, dir: res.dirName, changed: changedCount });
     if (opts.auto && cfg().autoRestartOnHot) {
       flog("hot auto-follow: 自动重启生效");
       setTimeout(restartApp, 1200);
@@ -1662,13 +1674,13 @@ function runHotInstall(explicitVersion, product, opts) {
     }
     if (opts.auto) {
       vscode.window.showInformationMessage(
-        "已自动跟进热更新 " + res.version + "（补丁 " + pr.changed.length + " 个文件）。重启 Breezell 生效。",
+        "已自动跟进热更新 " + res.version + "（补丁 " + changedCount + " 个文件）。重启 Breezell 生效。",
         "立即重启", "稍后"
       ).then(function (p) { if (p === "立即重启") restartApp(); });
       return;
     }
     vscode.window.showInformationMessage(
-      "热更新 " + res.version + " 已装好并已打补丁（" + pr.changed.length + " 个文件）。重启 Breezell 生效。",
+      "热更新 " + res.version + " 已装好并已打补丁（" + changedCount + " 个文件）。重启 Breezell 生效。",
       "立即重启", "稍后"
     ).then(function (p) { if (p === "立即重启") restartApp(); });
   }).catch(function (e) {
@@ -4261,15 +4273,17 @@ function startWatchdog() {
       var cur = snapshotRoots(list), changed = false, k;
       for (k in cur) { if (cur[k] !== fileSnap[k]) { changed = true; break; } }
       if (!changed) return;
-      flog("watchdog: detected file change -> re-patch");
-      var r = runPatch(true);
+      flog("watchdog: detected file change -> silent CLI re-patch");
       fileSnap = snapshotRoots(list);
       HOT_CACHE = { at: 0, val: null };
-      pushHot({ stage: "watchdog" });
-      if (r.changedTotal > 0) {
-        flog("watchdog: re-patched " + r.changedTotal + " files");
-        vscode.window.showInformationMessage("\u68c0\u6d4b\u5230 Breezell \u6587\u4ef6\u53d8\u5316\uff08\u5982 hot-runtime \u66f4\u65b0\uff09\uff0c\u5df2\u81ea\u52a8\u91cd\u6253\u8865\u4e01\uff08" + r.changedTotal + " \u4e2a\u6587\u4ef6\uff09\uff0c\u5efa\u8bae\u91cd\u542f Breezell\u3002");
-      }
+      runCliPatchAsync(["apply"], { auto: true, quiet: true, allowElevate: false }).then(function (r) {
+        pushHot({ stage: "watchdog" });
+        if (r && r.ok && r.changed > 0) {
+          flog("watchdog: re-patched " + r.changed + " files");
+          vscode.window.showInformationMessage("检测到 Breezell 文件变化（如热更新），已自动重打补丁（" + r.changed + " 个文件），建议重启 Breezell。", "立即重启", "稍后")
+            .then(function (p) { if (p === "立即重启") restartApp(); });
+        }
+      });
     } catch (e) { flog("watchdog error: " + String(e && e.message)); }
   }, 180000);
   flog("watchdog started interval=180s");
@@ -4308,7 +4322,7 @@ function guardCurrent() {
     return null;
   } catch (e) {
     var _gm = String((e && e.message) || "");
-    if (_gm.indexOf("may not reach") >= 0 || _gm.indexOf("EACCES") >= 0) { try { PATCH_GUARD.blocked = true; PATCH_GUARD.at = new Date().toISOString(); PATCH_GUARD.msg = _gm; } catch (_x) {} }
+    if (_gm.indexOf("may not reach") >= 0 || _gm.indexOf("EACCES") >= 0) flog("guardCurrent: skipped (host fs write restricted)");
     else flog("guardCurrent failed: " + _gm);
     return null;
   }
@@ -4317,8 +4331,8 @@ function guardCurrent() {
 function activate(context) {
   context.subscriptions.push(ch());
   try { guardCurrent(); } catch (e) {}
-  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.apply", function () { if (PATCH_GUARD.blocked) { return runExternalInject(); } runPatch(false); }));
-  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.injectExternal", function () { return runExternalInject(); }));
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.apply", function () { return runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.injectExternal", function () { return runExternalInject(["apply"]); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.restore", function () { runRestore(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.status", function () { runStatus(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.versionCheck", function () { return pushVersion(true); }));
@@ -4330,8 +4344,8 @@ function activate(context) {
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openLogDir", function () { runOpenLogDir(); }));
   context.subscriptions.push(vscode.commands.registerCommand("breezellOffline.openPanel", function () { return openConsoleCommand(context); }));
   context.subscriptions.push(vscode.commands.registerCommand("offline.console", function () { return openConsoleCommand(context); }));
-  context.subscriptions.push(vscode.commands.registerCommand("offline.apply", function () { if (PATCH_GUARD.blocked) { return runExternalInject(); } runPatch(false); }));
-  context.subscriptions.push(vscode.commands.registerCommand("offline.injectExternal", function () { return runExternalInject(); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.apply", function () { return runPatch(false); }));
+  context.subscriptions.push(vscode.commands.registerCommand("offline.injectExternal", function () { return runExternalInject(["apply"]); }));
   context.subscriptions.push(vscode.commands.registerCommand("offline.status", function () { runStatus(); }));
   registerBreezellSpaces(context);
   /* 3.6.1: 不再注册 Ctrl+J 面板区宿主（入口只在 Box 空间） */
@@ -4376,7 +4390,7 @@ function activate(context) {
   if (!cfg().auto) return;
   setTimeout(function () {
     try { runPatchDeferred(); } catch (e) { say("auto-patch \u5931\u8d25: " + String(e && e.message)); }
-  }, 2500);
+  }, 1500);
   setTimeout(function () { try { startWatchdog(); } catch (e) { flog("watchdog start failed: " + String(e && e.message)); } }, 12000);
 }
 

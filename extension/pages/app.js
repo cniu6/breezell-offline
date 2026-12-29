@@ -190,7 +190,20 @@ function render(m){
   LAST=m;
   try {
     var gb=document.getElementById('gb'), gg=m.guard||{};
-    if(gb){ if(gg.blocked){ gb.style.display='block'; gb.innerHTML='<b>写保护已拦截</b> · 新版 Breezell 给程序目录加了写保护，插件自己写不进去。点右边绿色的「<b>重新打补丁（弹出命令行注入）</b>」：会弹出一个命令行窗口，自动 <b>关掉 Breezell → 注入 → 再启动</b>，你不用敲任何命令。想看它到底跑什么命令，就是这条：<br><code style="user-select:all">'+esc(gg.cmd||'')+'</code>'; } else { gb.style.display='none'; gb.innerHTML=''; } }
+    if(gb){
+      if(gg.blocked){
+        gb.style.display='flex';
+        gb.style.alignItems='center';
+        gb.style.flexWrap='wrap';
+        gb.style.gap='8px';
+        gb.innerHTML='<span><b>自动补丁未完成</b> · '+esc(gg.msg||'请重试或触发提权注入')+'</span>'
+          +'<span class="sp"></span>'
+          +'<button class="gh sm" onclick="p(\'apply\')">重试自动补丁</button>'
+          +'<button class="sm" onclick="p(\'applyExt\')">提权重启注入</button>';
+      } else {
+        gb.style.display='none'; gb.innerHTML='';
+      }
+    }
   } catch(e) {}
   try {
     var cb=document.getElementById('cb'), cc=m.compat||{};

@@ -43,7 +43,7 @@ function main() {
   var list = targets.allTargets({ installDir: installDir });
   if (!list.length) { console.error("没有找到任何运行时目录（探测结果: " + (installDir || "空") + "）。用 BREEZELL_INSTALL_DIR 或第二个参数指定安装目录。"); return 2; }
 
-  var lines = [], report = { action: action, targets: [] };
+  var lines = [], report = { action: action, targets: [], totalChanged: 0, totalErrors: 0 };
   lines.push("breezell-offline v" + P.VERSION + "  action=" + action);
   lines.push("install dir: " + installDir);
 
@@ -87,13 +87,25 @@ function main() {
       report.targets.push({ label: t.label, root: t.root, state: st.state });
       lines.push(statusText(st));
     } else if (action === "apply") {
-      var r = P.patchRoot(t.root, lines);
+      var r;
+      try { r = P.patchRoot(t.root, lines); }
+      catch (e) { r = { changed: [], results: [], errors: [String((e && e.message) || e)] }; lines.push("[ERROR] apply 异常: " + r.errors[0]); }
+      var _errs = (r.errors || []).length;
+      var _chgs = (r.changed || []).length;
+      report.totalChanged += _chgs;
+      report.totalErrors += _errs;
+      if (!_errs && P.writeStamp) P.writeStamp(t.root);
       report.targets.push({ label: t.label, root: t.root, changed: r.changed, results: r.results, errors: r.errors });
     } else if (action === "plan") {
       var pl = P.planRoot(t.root, lines);
       report.targets.push({ label: t.label, root: t.root, plan: pl.items });
     } else if (action === "restore") {
-      var rr = P.restoreRoot(t.root, lines);
+      if (P.dropStamp) P.dropStamp(t.root);
+      var rr;
+      try { rr = P.restoreRoot(t.root, lines); }
+      catch (e) { rr = { restored: [], errors: [String((e && e.message) || e)] }; lines.push("[ERROR] restore 异常: " + rr.errors[0]); }
+      report.totalChanged += (rr.restored || []).length;
+      report.totalErrors += (rr.errors || []).length;
       report.targets.push({ label: t.label, root: t.root, restored: rr.restored });
     } else { console.error("未知 action: " + action); usage(); return 2; }
   }
@@ -101,9 +113,12 @@ function main() {
   if (wantDoctor) { console.log(lines.join(os.EOL)); return report.anyFail ? 1 : 0; }
   lines.push("");
   lines.push("---- 详细日志 ----");
+  if (action === "apply" || action === "restore") {
+    lines.push("SUMMARY changed=" + report.totalChanged + " errors=" + report.totalErrors);
+  }
   console.log(lines.join(os.EOL));
   lines.forEach(function (l) { if (/\[(ERROR|WARN)\]/.test(l)) console.log(l); });
-  return 0;
+  return report.totalErrors ? 1 : 0;
 }
 
 if (require.main === module) process.exit(main());
