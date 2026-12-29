@@ -4,11 +4,11 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.16";
+const VERSION = "3.6.17";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.773";
+const BREEZELL_SUPPORTED = "1.4.777";
 /* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */
-const BREEZELL_SUPPORTED_LIST = ["1.4.7", "1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773"];
+const BREEZELL_SUPPORTED_LIST = ["1.4.7", "1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773", "1.4.777"];
 /* 3.6.15：多版本离线兼容策略 —— 不再只靠白名单硬卡版本号。
  * 1) verified：BREEZELL_SUPPORTED_LIST 里逐个实测过的版本（含安装基线 1.4.7）；
  * 2) compatible：落在 BREEZELL_SUPPORT_RANGE 已验证同代区间内的版本（锚点形态与实测版一致），状态标 compatible；
@@ -241,7 +241,8 @@ const PM_B2_763_RE = /async getCapabilities\(\)\{let ([A-Za-z_$][\w$]*)=await th
 /* 1.4.763：短路成不依赖任何局部对象名的 pro 能力视图（旧版 PM_B2_V3_ON 里的 ...OCi 在 763 不存在） */
 const PM_B2_763_ON = 'async getCapabilities(){return/*bzl-offline:caps*/{hasSuperMemory:!0,hasCustomProvider:!0,hasCloudTelemetry:!0,hasMyth:!0,plan:"pro",sub:"pro",exp:0}}';
 /* 1.4.763：构造器去掉 authenticationService=s 赋值，注入点挪到 productService=r; 之后 */
-const PM_B3_763_RE = /constructor\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)\)\{super\(\);this\.settingsService=\2;this\.logService=\3;this\.productService=\4;/;
+/* 3.6.17：773 是 4 参（无 authenticationService），777 恢复 5 参但第 5 参不立即赋给 authenticationService（this._auth=new i7e(s,6e4)）——兼容 4/5 参，只绑定前三服务 */
+const PM_B3_763_RE = /constructor\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)(?:,([A-Za-z_$][\w$]*))?\)\{super\(\);this\.settingsService=\2;this\.logService=\3;this\.productService=\4;/;
 /* 1.4.763：_gate 改读 _readIdentity()（不再是 _getBackendAndToken 解构） */
 const PM_GATE_763_RE = /async _gate\(e\)\{let ([A-Za-z_$][\w$]*)=await this\._readIdentity\(\);/;
 /* 1.4.752 模式解锁：下拉数据源 t7l 本就含全部 8 模式（normal/plan/analyze/agent/entanglement/agent_teams/dark_selene/myth），
