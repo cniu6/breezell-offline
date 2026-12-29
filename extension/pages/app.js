@@ -137,7 +137,7 @@ var PLAINKEY={
  unlock:{n:'总解锁',v:{'ALLOWED':['已解锁',1]}},
  studio2:{n:'',v:{}}
 };
-var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'多插件协同',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
+var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',net:'网络并发',unlock:'核心解锁',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'多插件协同',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function chips(v, onlyPurge){
   var _raw=String(v||''), _prefix='', _bm=/breezell=[^\s]+(?:\s*\([^)]*\))?/.exec(_raw);
@@ -165,6 +165,7 @@ function setTxt(id,val){var e=document.getElementById(id);if(e)e.textContent=(va
 var _lastRowsSig=null;
 var _lastCbSig='';
 var _lastNonceSig='';
+var _gotState=false;
 function stmDerive(fb){
   var b=(fb>0?fb:40);
   return {firstByte:b,text:b,firstByteWarn:Math.round(b*0.375),total:Math.round(b*7.5)};
@@ -193,6 +194,7 @@ function stmReset(){
   uiToast('已提交：恢复官方默认 40 秒');
 }
 function render(m){
+  _gotState=true;
   LAST=m;
   var _cbOw = [];
   var _onlyPurge = false;
@@ -1217,3 +1219,5 @@ p=function(c){
   p2('saveCfg',snap);
 };
 p('reload');
+setTimeout(function(){ if(!_gotState){ try{ api.postMessage({cmd:'reload'}); }catch(e){} } },800);
+setTimeout(function(){ if(!_gotState){ try{ api.postMessage({cmd:'reload'}); }catch(e){} } },2200);

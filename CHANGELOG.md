@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 3.6.20 — 2026-12-29
+- **修复 `[Image #4]` 切换空间时控制台卡在加载态（`v-` / `适配 -` / `检查中` / `正在检测…`）**：
+  - 根因 1（`src/extension.js`）：`registerBreezellSpaces()` 的 `onDidClose` 未判断宿主引用身份就盲删 `spaceHosts[id]`，快速切空间时旧 surface 的关闭回调会误删刚打开的新 surface 宿主，导致后续消息全数丢失；改为 `if (spaceHosts[id] === host) { delete spaceHosts[id]; }`。
+  - 根因 2（`src/extension.js`）：`handlePanelMsg()` 忽略了 frame 发来的 `{__breezellSurfaceReady: true}` 握手消息，而 `setTimeout(..., 40)` 往往早于 OOPIF 加载完 `app.js`；现收到 `__breezellSurfaceReady` 立即回推 `pushPanel(false)` 与 `pushVersion(false)`，`reload` 同步回推缓存版本结果。
+  - 根因 3（`pages/app.js`）：增加 `_gotState` 标记与 `800ms / 2200ms` 两次轻量 `reload` 兜底重试，消除 `p('reload')` 抢跑桥注入时的首屏空挂。
+- **云端版本检测提速与去脏缓存（`src/versioncheck.js`）**：`gcore.jsdelivr.net` 置顶（实时返回最新版本号，避开 `cdn/fastly` 短暂缓存滞后），移除已失效的 `ghfast.top`；`checkPlugin()` 与 `checkPluginForce()` 统一镜像优先（实测 ~1.7s，不再在 `raw.githubusercontent.com` / `api.github.com` 上白等 8–16s）。
+- **总览页细节对齐（`pages/app.js`、`pages/style.css`）**：`PLAINGROUP` 补齐 `net: '网络并发'`、`unlock: '核心解锁'` 中文分组名；新增 `#vcbox .row .k { width: 118px; flex: 0 0 118px; white-space: nowrap; }`，防止「官方 Breezell 热更新」折行。
+- **验证与产物**：`tools/_test_offline_3619.js` 新增 `__breezellSurfaceReady` / `onDidClose` 竞争守卫 / `#vcbox .row .k` / `PLAINGROUP` / 重试断言并改为动态读取扩展版本，**10/10 PASS**；`patchCli apply` 对齐四根 `bridgeVer=3.6.20`；装机 `local.breezell-offline-3.6.20`（20 文件 **690,164 B**，`extensions.json` 21 条 0 null）；产物 `breezell-offline-3.6.20.vsix` **234,723 B** / 22 entries / sha256 `9c9e58473e8ff270153d9f386ec4a22eaaaaec358e6fc642798daa09c22a4e4c`；`sync-repo.js --all --check` **0 差异**。
+
 ## 3.6.19 — 2026-12-29
 - **全面代码精简（累计净删 1,779 行 JS，扩展体积 -110.5 KB）**：
   - `extension.js`：`4,420 → 2,690` 行（**-1,730 行**），彻底移除已无外部引用的旧内嵌页面死代码 `maybeIdle(why)` 与 `panelHtml()`（1,727 行）。

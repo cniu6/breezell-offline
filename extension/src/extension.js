@@ -948,7 +948,7 @@ function registerBreezellSpaces(context) {
     };
     spaceHosts[id] = host;
     if (host.onDidReceiveMessage) host.onDidReceiveMessage(handlePanelMsg);
-    if (host.onDidClose) host.onDidClose(function () { delete spaceHosts[id]; flog("space surface closed: " + id); });
+    if (host.onDidClose) host.onDidClose(function () { if (spaceHosts[id] === host) { delete spaceHosts[id]; } flog("space surface closed: " + id); });
     setTimeout(function () {
       var msg;
       try { msg = buildState(true); } catch (e) { flog("space buildState failed: " + String(e && e.message)); return; }
@@ -1223,8 +1223,10 @@ function reloadWin() { vscode.commands.executeCommand("workbench.action.reloadWi
 
 function handlePanelMsg(m) {
   try {
-    if (!m || !m.cmd) return;
-    if (m.cmd === "reload") return pushPanel();
+    if (!m) return;
+    if (m.__breezellSurfaceReady) { pushPanel(false); try { pushVersion(false); } catch (e) {} return; }
+    if (!m.cmd) return;
+    if (m.cmd === "reload") { pushPanel(); try { pushVersion(false); } catch (e) {} return; }
     if (m.cmd === "versionCheck") { return pushVersion(true); }
     if (m.cmd === "reloadBase") { reloadBaseline(); return pushPanel(); }
     if (m.cmd === "resetSys") {

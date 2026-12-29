@@ -13,10 +13,10 @@ const TAGS_URL = "https://api.github.com/repos/cniu6/breezell-offline/tags?per_p
 /* 国内可达的镜像兜底：Electron 宿主进程不走系统代理，GitHub raw 常超时；
  * 下面任意一个能拿到 {"version":"x.y.z"} 就算成功。 */
 const MIRROR_URLS = [
+  "https://gcore.jsdelivr.net/gh/cniu6/breezell-offline@master/extension/package.json",
   "https://cdn.jsdelivr.net/gh/cniu6/breezell-offline@master/extension/package.json",
-  "https://gh-proxy.com/https://raw.githubusercontent.com/cniu6/breezell-offline/master/extension/package.json",
-  "https://ghfast.top/https://raw.githubusercontent.com/cniu6/breezell-offline/master/extension/package.json",
-  "https://fastly.jsdelivr.net/gh/cniu6/breezell-offline@master/extension/package.json"
+  "https://fastly.jsdelivr.net/gh/cniu6/breezell-offline@master/extension/package.json",
+  "https://gh-proxy.com/https://raw.githubusercontent.com/cniu6/breezell-offline/master/extension/package.json"
 ];
 const RELEASE_URL = "https://github.com/cniu6/breezell-offline/releases";
 const TTL_MS = 10 * 60 * 1000;   /* 10 分钟内不重复请求 */
@@ -66,43 +66,41 @@ function cmpVer(a, b) {
 }
 
 async function checkPlugin(localVersion) {
-  /* 先试 raw package.json，失败再试 tags，最后走国内镜像；任一路径通即可。
-   * 记录每条路径的 error，最终 fail 时把首个错误暴露给调用方写日志。 */
-  let remote = null, usedUrl = RAW_URL, firstError = null, lastError = null;
+  /* 3.6.20：优先国内可达的 jsDelivr 镜像（gcore 实时性最好），避免 Electron 宿主不走系统代理时在 raw/tags 上白等 16 秒；
+   * 全部失败再回退 raw 和 tags。记录首个错误暴露给调用方写日志。 */
+  let remote = null, usedUrl = "", firstError = null, lastError = null;
   function note(r, url) {
     if (!r.ok) {
       lastError = r.error || ("HTTP " + r.status);
       if (!firstError) firstError = url + " -> " + lastError;
     }
   }
-  let r = await getText(RAW_URL + "?t=" + Date.now(), TIMEOUT_MS);
-  note(r, "raw");
-  if (r.ok) {
-    try { remote = JSON.parse(r.text).version; } catch (e) { note({ ok: false, error: "bad-json" }, "raw-json"); }
+  for (let i = 0; i < MIRROR_URLS.length; i++) {
+    const sep = MIRROR_URLS[i].indexOf("?") >= 0 ? "&" : "?";
+    const r = await getText(MIRROR_URLS[i] + sep + "t=" + Date.now(), TIMEOUT_MS);
+    note(r, "mirror#" + i);
+    if (r.ok) {
+      try {
+        remote = JSON.parse(r.text).version;
+        if (remote) { usedUrl = MIRROR_URLS[i]; break; }
+      } catch (e) { note({ ok: false, error: "bad-json" }, "mirror#" + i + "-json"); }
+    }
   }
   if (!remote) {
-    r = await getText(TAGS_URL + "&t=" + Date.now(), TIMEOUT_MS);
+    const r = await getText(RAW_URL + "?t=" + Date.now(), TIMEOUT_MS);
+    note(r, "raw");
+    if (r.ok) {
+      try { remote = JSON.parse(r.text).version; usedUrl = RAW_URL; } catch (e) { note({ ok: false, error: "bad-json" }, "raw-json"); }
+    }
+  }
+  if (!remote) {
+    const r = await getText(TAGS_URL + "&t=" + Date.now(), TIMEOUT_MS);
     note(r, "tags");
     if (r.ok) {
       try {
         const tags = JSON.parse(r.text);
-        if (Array.isArray(tags) && tags.length) remote = String(tags[0].name || "").replace(/^v/, "") || null;
+        if (Array.isArray(tags) && tags.length) { remote = String(tags[0].name || "").replace(/^v/, "") || null; usedUrl = TAGS_URL; }
       } catch (e) { note({ ok: false, error: "bad-json" }, "tags-json"); }
-    }
-    usedUrl = TAGS_URL;
-  }
-  /* 国内镜像兜底：Electron 宿主不走系统代理时 GitHub raw/api 都会超时 */
-  if (!remote) {
-    for (let i = 0; i < MIRROR_URLS.length; i++) {
-      const sep = MIRROR_URLS[i].indexOf("?") >= 0 ? "&" : "?";
-      r = await getText(MIRROR_URLS[i] + sep + "t=" + Date.now(), TIMEOUT_MS);
-      note(r, "mirror#" + i);
-      if (r.ok) {
-        try {
-          remote = JSON.parse(r.text).version;
-          if (remote) { usedUrl = MIRROR_URLS[i]; break; }
-        } catch (e) { note({ ok: false, error: "bad-json" }, "mirror#" + i + "-json"); }
-      }
     }
   }
   if (!remote) return { ok: false, error: firstError || lastError || "云端清单里没有版本号" };

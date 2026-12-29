@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-29T07:14:03.072Z",
-  "version": "3.6.19",
+  "updatedAt": "2026-12-29T07:40:22.728Z",
+  "version": "3.6.20",
   "files": [
     "Content_Types_.xml",
     "docs/ANALYSIS.md",
@@ -28,6 +28,6 @@
     "extension/src/targets.js",
     "extension/src/versioncheck.js",
     "extension/tools/rollback.js",
-    "release/breezell-offline-3.6.19.vsix"
+    "release/breezell-offline-3.6.20.vsix"
   ]
 }
