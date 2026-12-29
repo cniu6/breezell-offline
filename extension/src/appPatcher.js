@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.18";
+const VERSION = "3.6.19";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.777";
 /* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */

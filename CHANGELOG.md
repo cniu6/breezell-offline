@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 3.6.19 — 2026-12-29
+- **全面代码精简（累计净删 1,779 行 JS，扩展体积 -110.5 KB）**：
+  - `extension.js`：`4,420 → 2,690` 行（**-1,730 行**），彻底移除已无外部引用的旧内嵌页面死代码 `maybeIdle(why)` 与 `panelHtml()`（1,727 行）。
+  - `pages/app.js`：`1,269 → 1,220` 行（**-49 行**），清理指向已删除 DOM（`#hotnow` / `#hotmsg` / `#hotbar` / `#hotfill` / `#hfol` / `#hbtn1` / `#hbtn2`）的死代码（`renderHot`、`renderFollow`、`hotStage`、`hotBtnBusy`、`hotStatus`、`hotCheck`、`hotSwitch`、`hotRemove`、`hotFollowToggle`、`fmtBytes`），保留并修复 `hotInstall()` 与「立即热更新」链路（补齐 `hot` 消息 `stage` 监听复位 `_hotBusy` 并给 toast 反馈）。
+- **真实 Bug 批量修复（含 AST 全量作用域审计清零）**：
+  - **修复 6 处未定义/空引用 Bug**：`memAddText()` 与 `memIngestToolResults()` 补 `var mc = c.memory || {};`（修 `ReferenceError: mc is not defined`）；`memProvPick` 补 `var pmc = pc.memory || (pc.memory = {});`；`memSource` 补 `var cmc = cc.memory || (cc.memory = {});`；`saveCfg` 合并重复 `m.data.memory` 分支并前置 `var mc = c.memory || (c.memory = {});`（防 `m.data.memory` 缺省时 `mc.maxChars` 异常）；`runSetSystemPrompt(context)` 补形参并在 `activate` 传参；`officialMemLeft()` 由 `CLOUD.val` 修正为 `CLOUD_CACHE.val`。
+  - **消除 7 处 `spacePost` 双发消息**：`spacePost(msg)` 改为单次安全循环并返回布尔 `sent`（顺便修好 `activate` 中 `if (!spacePost(...))` 恒假），移除 `pushNonce` / `pushModels` / `pushPanel` / `pushCloud` / `pushHot` / `pushBrowser` / `pushProfiles` 中的重复 `try { spacePost(msg); } catch (e) {}`。
+  - **修复记忆列表标签渲染 `undefined`**：`memStatus()` 去除重复的 `model` 键并在 `bodies` 项补齐 `tag: x.tag || (x.tags && x.tags[0]) || "note"`；`pages/app.js` 的 `renderMemory()` 同步增加兜底并对 `e.id` 安全转义。
+  - **修复 `#sup` 同代兼容色**：明确 `verified` / `compatible` 及 `experimental && coreCompat.ok` 均显示绿标。
+- **协同提示优化（`#cb`）与统一视觉风格重构**：
+  - 当检测到的协作者**只有**自有生态插件 `cniu6.breezell-purge` 时，`#cb` 不再弹橙黄大段撞车警告，改为极简青绿色细边可折叠协同条（`协同模式 · 已与 BZL 破甲 vX 协同运行（按模式门控，互不干扰）`，点「详情」才展开）；仅检测到其他未知第三方改文件插件时才显示琥珀色警告。补丁状态 `#st` 同步显示青色「协同模式：BZL 破甲（按模式门控）」芯片。
+  - 对齐「Breezell Box 控制台统一设计规范」：统一 `:root` 语义色 Token（`#22d3ee` → `#34d399` 渐变、绿 `#34d399`、琥珀 `#facc15`、红 `#f87171`、青 `#22d3ee`）、顶部玻璃感 `.hd`、粘性毛玻璃 `.tabs`（`backdrop-filter: blur(10px)` + `150ms` 过渡）、`:focus-visible` 焦点环与 `@media (prefers-reduced-motion: reduce)`；保持 3.6.18 静默 CLI + 隐藏 UAC 提权机制不变，`#gb` 正常时完全隐藏。
+  - **修复 DOM 嵌套 Bug**：将 `pages/console.html` 中错误嵌套在「额外追加一段」`.card` 内的「本地长期记忆」`.card.wide` 拆出为平级卡片；清理全部杂乱内联样式（88 处 → 0 处），改用统一 class（`.toolbar` / `.inline-form` / `.radio-group` / `.mem-item` 等）。
+- **验证与产物**：
+  - 全量 `node --check`（11 个 JS 文件）0 错误；无头自检 `tools\_test_offline_3619.js` **10/10 PASS**（AST 0 未声明/0 重复键、无死代码、HTML 零错配零 `.card` 嵌套零内联样式零 emoji、`memAdd`/`memIngest`/`memProvPick`/`memSource`/`saveCfg` 无异常、`spacePost` 单发、`#cb` 双场景、`stampMatch`/`writeStamp`、四根 `doctor` exit=0 且 `bridgeVer=3.6.19`、`1.4.777` `breezell-purge` 标记完好）。
+  - `patchCli apply`：`SUMMARY changed=8 errors=0`；四根（1.4.7 install / 1.4.777 current / 1.4.771 / 1.4.773）`doctor` 全绿 `OK core=7/7 bridgeVer=3.6.19 checksum OK`；`1.4.777` 上 `bzl-offline:hm-gate` / `BreezellOffline.__hm` / `bzl-purge` 计数 `1/1/1` 零破坏。
+  - 三处 bump 3.6.19；装机 `local.breezell-offline-3.6.19`（20 文件 **689,674 B**，`extensions.json` 21 条 0 null）；产物 `breezell-offline-3.6.19.vsix` **234,618 B** / 22 entries / sha256 `ed71ed1b1645903fa8f6f13625e2a90a74023c82c71ea32338d0268789aa6c86`；`sync-repo.js --all --check` **0 差异**。
+
 ## 3.6.18 — 2026-12-29
 - **安装/启动自动静默打补丁 + 隐藏提权兜底（移除丑陋「写保护已拦截」提示框与黑框 `pause` 窗口）**：
   - 根因：Breezell 1.4.51+ 仅在扩展宿主进程内代理拦截 `fs` 写操作（`EACCES: a plugin may not reach`），系统 ACL 本身可写；旧版 `guardCurrent()` 写 `current.json` 被拦即把 `PATCH_GUARD.blocked` 永久置 `true`，导致 `runPatchDeferred()` 直接跳过自动打补丁，且控制台即便在 `全部正常` 状态下也始终显示一大段「写保护已拦截 · 点右边绿色的重新打补丁（弹出命令行注入）」红/黄框；另旧版 `writeInjectCmd()` 用 `cmd.exe /k` + `pause >nul` 挂黑框且无 UAC 提权，且 `runHotInstall()` 在子进程 `node` 成功后引用未定义的 `pr` 变量会抛 `ReferenceError`。

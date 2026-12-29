@@ -122,7 +122,7 @@ var PLAINKEY={
  nonce:{n:'会话标识抓取',v:{'HOOK':['已挂钩',1],'off':['没挂钩',0]}},
  f12:{n:'F12 开发者工具',v:{'FORCED':['已强制打开',1],'HALF':['只开了一半',0],'gated':['被官方关着',0]}},
  browserBar:{n:'标题栏地球按钮',v:{'ON':['已显示',1],'ON+fb':['已显示（走备用位置）',1],'off':['没开',0]}},
- compat:{n:'和其他插件',v:{'clean':['没有冲突',1],'SHARED(hm)':['撞车了',0]}},
+ compat:{n:'多插件协同',v:{'clean':['独立运行',1],'SHARED(hm)':['共用装配点',0]}},
  stream:{n:'卡死超时',v:{'TUNABLE':['可以调',1],'fixed':['改不了',0]}},
  no14056:{n:'14056 报错弹窗',v:{'OFF':['已关',1],'on':['还弹',0]}},
  controlUrl:{n:'控制地址上报',v:{'OFF':['已关',1],'on':['还开着',0]}},
@@ -137,16 +137,21 @@ var PLAINKEY={
  unlock:{n:'总解锁',v:{'ALLOWED':['已解锁',1]}},
  studio2:{n:'',v:{}}
 };
-var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'有没有跟别的插件撞车',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
+var PLAINGROUP={mainApp:'主程序',workbench:'界面主进程',antiPoll:'后台自动检查',poll:'各种定时刷新',poll2:'会话 / 终端同步',viking:'记忆上传',prompts:'提示词能不能改',devtools:'F12 开发者工具',browserBar:'标题栏地球按钮',compat:'多插件协同',stream:'卡死超时',extNoise:'扩展报错弹窗',product:'控制地址上报',breezell:'Breezell 版本',builtin:'内置扩展 / 图标',agentHost:'扩展宿主',checksum:'文件校验'};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function chips(v){
+function chips(v, onlyPurge){
   var _raw=String(v||''), _prefix='', _bm=/breezell=[^\s]+(?:\s*\([^)]*\))?/.exec(_raw);
   if(_bm){var _bv=_bm[0],_bc=/\((supported|compatible)\)/.test(_bv)?'g':'y';_prefix='<span class="chip '+_bc+'">Breezell <b>'+esc(_bv.replace(/^breezell=/,'').replace(/\s+/g,' '))+'</b></span>';_raw=_raw.slice(0,_bm.index)+' '+_raw.slice(_bm.index+_bm[0].length);}
   return _prefix+_raw.split(' ').filter(Boolean).map(function(t){
     var i=t.indexOf('=');
     if(i<0)return '<span class="chip">'+esc(t)+'</span>';
     var k=t.slice(0,i), val=t.slice(i+1), def=PLAINKEY[k];
-    if(val.indexOf('=')>=0)return chips(val);
+    if(val.indexOf('=')>=0)return chips(val, onlyPurge);
+    if(k==='compat'&&val==='SHARED(hm)'){
+      return onlyPurge
+        ? '<span class="chip c" title="原文：'+esc(t)+'">协同模式：<b>BZL 破甲（按模式门控）</b></span>'
+        : '<span class="chip y" title="原文：'+esc(t)+'">多插件协同：<b>检测到共用修改</b></span>';
+    }
     if(!def){if(k==='breezell'){var _gv=/\(compatible\)/.test(val)?'g':(/\(supported\)/.test(val)?'g':'y');return '<span class="chip '+_gv+'" title="原文：'+esc(t)+'">Breezell <b>'+esc(val)+'</b></span>';}return '<span class="chip '+((GOOD[t]||val==='n/a')?'g':'r')+'" title="原文：'+esc(t)+'"><span class="kk">'+esc(k)+'</span><b>'+esc(val)+'</b></span>';}
     /* 3.6.11：这一版没有的补丁点直接隐藏，不再显示「这一版没有这个补丁点」 */
     if(val==='n/a')return '';
@@ -158,6 +163,7 @@ function setVal(id,val,isOvr){var e=document.getElementById(id);if(!e)return;if(
 function setTxt(id,val){var e=document.getElementById(id);if(e)e.textContent=(val==null?'-':String(val));}
 
 var _lastRowsSig=null;
+var _lastCbSig='';
 var _lastNonceSig='';
 function stmDerive(fb){
   var b=(fb>0?fb:40);
@@ -188,14 +194,14 @@ function stmReset(){
 }
 function render(m){
   LAST=m;
+  var _cbOw = [];
+  var _onlyPurge = false;
   try {
     var gb=document.getElementById('gb'), gg=m.guard||{};
     if(gb){
       if(gg.blocked){
+        gb.className='banner err';
         gb.style.display='flex';
-        gb.style.alignItems='center';
-        gb.style.flexWrap='wrap';
-        gb.style.gap='8px';
         gb.innerHTML='<span><b>自动补丁未完成</b> · '+esc(gg.msg||'请重试或触发提权注入')+'</span>'
           +'<span class="sp"></span>'
           +'<button class="gh sm" onclick="p(\'apply\')">重试自动补丁</button>'
@@ -207,11 +213,49 @@ function render(m){
   } catch(e) {}
   try {
     var cb=document.getElementById('cb'), cc=m.compat||{};
-  if(cb){ var ow=(cc.owners||[]); if(cc.shared||ow.length){ cb.style.display='block'; var ownHtml=ow.length?ow.map(function(o){ return '<div style="margin:2px 0 0 2px">• <b>'+esc(o.name||o.id)+'</b> <span style="opacity:.75">v'+esc(o.ver||'?')+' · 插件 id '+esc(o.id)+'</span> <span style="opacity:.6">（在 '+esc(o.file||'')+' 里留了 '+esc(o.mark||'')+' 标记）</span></div>'; }).join(''):''; cb.innerHTML='<b>和别的插件撞车了</b> · 有插件也在改同一批程序文件'+(ow.length?'，就是下面这几个':'')+'，两边的改动会一层层叠上去。' +(ow.length?'<div style="margin:6px 0 0 0">'+ownHtml+'</div>':'') +'<div style="margin-top:6px">会有什么影响：①改动会叠加，你写的提示词可能被对方再加工或过滤；②文件校验只看最后写的那一方，先打上的会显示「对不上」；③稳妥做法：先跑这个插件的补丁，再重启确认。</div>' +(ow.length?'':'<div style="margin-top:4px">牵扯到的目录：<code style=user-select:all>'+esc((cc.roots||[]).join(' , '))+'</code></div>'); } else { cb.style.display='none'; cb.innerHTML=''; } }
+    _cbOw = cc.owners || [];
+    _onlyPurge = _cbOw.length > 0 && _cbOw.every(function(o){ return String(o && o.id || '').toLowerCase() === 'cniu6.breezell-purge'; });
+    if(cb){
+      if(cc.shared || _cbOw.length){
+        var _cbSig = JSON.stringify({ s: !!cc.shared, r: cc.roots || [], o: _cbOw });
+        if(_cbSig !== _lastCbSig){
+          _lastCbSig = _cbSig;
+          cb.style.display='block';
+          if(_onlyPurge){
+            var _pv = _cbOw[0] && _cbOw[0].ver ? (' v'+esc(_cbOw[0].ver)) : '';
+            var _pDet = _cbOw.map(function(o){
+              return '<div class="cb-owner">• <b>'+esc(o.name||o.id)+'</b> <span class="cb-owner-ver">v'+esc(o.ver||'?')+' · 插件 id '+esc(o.id)+'</span> <span class="cb-owner-file">（'+esc(o.file||'')+' · '+esc(o.mark||'')+'）</span></div>';
+            }).join('');
+            cb.className='banner coop';
+            cb.innerHTML='<details class="cb-det"><summary class="cb-sum"><span class="cb-dot"></span>'
+              +'<span class="cb-text">协同模式 · 已与 BZL 破甲'+_pv+' 协同运行（按模式门控，互不干扰）</span>'
+              +'<span class="cb-toggle">详情</span></summary>'
+              +'<div class="cb-body">'+_pDet
+              +'<div class="cb-note">说明：BZL 破甲为同源生态协同插件，默认自注入并按模式门控与本插件配合；如出现文件校验偏差，重跑一次本插件自动补丁即可对齐。</div>'
+              +((cc.roots&&cc.roots.length)?'<div class="cb-note">共用目录：<code class="code-sel">'+esc(cc.roots.join(' , '))+'</code></div>':'')
+              +'</div></details>';
+          } else {
+            var ownHtml = _cbOw.length ? _cbOw.map(function(o){
+              return '<div class="cb-owner">• <b>'+esc(o.name||o.id)+'</b> <span class="cb-owner-ver">v'+esc(o.ver||'?')+' · 插件 id '+esc(o.id)+'</span> <span class="cb-owner-file">（在 '+esc(o.file||'')+' 里留了 '+esc(o.mark||'')+' 标记）</span></div>';
+            }).join('') : '';
+            cb.className='banner warn';
+            cb.innerHTML='<b class="warn-t">检测到其他改文件插件</b> · 有第三方插件也在修改同一批程序文件'+(_cbOw.length?'，如下':'')+'，两边的改动会叠加。'
+              +(_cbOw.length?'<div class="mt-xs">'+ownHtml+'</div>':'')
+              +'<div class="cb-note">影响：①改动会叠加，提示词可能被对方二次加工；②文件校验只认最后写入方；③建议先跑本插件补丁再重启确认。</div>'
+              +(_cbOw.length?'':'<div class="cb-note">涉及目录：<code class="code-sel">'+esc((cc.roots||[]).join(' , '))+'</code></div>');
+          }
+        }
+      } else {
+        _lastCbSig='';
+        cb.className='banner';
+        cb.style.display='none';
+        cb.innerHTML='';
+      }
+    }
   } catch(e) {}
 
   setTxt('ver','v'+(m.version||'')+' · Breezell '+(m.supported||''));
-  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):'';var _tier=_row?String(_row.supportTier||''):'';var _cok=!(_row&&_row.coreCompat)||!!_row.coreCompat.ok; _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):'')+(_tier==='compatible'?' · 同代兼容':(_tier==='experimental'&&_cok?' · 自适应可用':'')); _sp.className='chip '+((_tier==='experimental'||(!m.supported||!_mine||_mine===m.supported))?'g':'r'); } } catch(e) {}
+  try { var _sp=document.getElementById('sup'); if(_sp){ var _row=null,_rs=m.rows||[];for(var _i=0;_i<_rs.length;_i++){if(String(_rs[_i].label||'').indexOf('current')>=0){_row=_rs[_i];break;}}if(!_row)_row=_rs[0]||null;var _mine=_row?String(_row.breezell||''):'';var _tier=_row?String(_row.supportTier||''):'';var _cok=!(_row&&_row.coreCompat)||!!_row.coreCompat.ok; var _supOk=(_tier==='verified'||_tier==='compatible'||(_tier==='experimental'&&_cok)||!m.supported||!_mine||_mine===m.supported); _sp.textContent='适配 '+(m.supported||'?')+(_mine&&_mine!==m.supported?(' · 当前 '+_mine):'')+(_tier==='compatible'?' · 同代兼容':(_tier==='experimental'&&_cok?' · 自适应可用':'')); _sp.className='chip '+(_supOk?'g':'r'); } } catch(e) {}
   var ab=document.getElementById('allok');
   if(ab){ ab.className='badge '+(m.allOk?'g':'b'); ab.textContent=m.allOk?'全部正常':'有项目没打上'; }
   setTxt('cfgpath',m.cfgFile||'-');
@@ -226,16 +270,16 @@ function render(m){
 
   var rows=m.rows||[], h='';
   var _rsig='';
-  try { _rsig=JSON.stringify(rows); } catch(e) {}
+  try { _rsig=JSON.stringify({ r: rows, p: _onlyPurge }); } catch(e) {}
   var _rSame=!!_rsig && _rsig===_lastRowsSig;
   if(!_rSame)_lastRowsSig=_rsig;
   if(!_rSame) rows.forEach(function(r){
     var _lbl=String(r.label||'').replace(' (current)','（正在用的这一套）');
-    h+='<div style="padding:9px 0;border-top:1px dashed rgba(127,127,127,.16)">'
-     + '<div style="display:flex;gap:8px;align-items:baseline"><span class="nm" style="font-size:12px;font-weight:600">'+esc(_lbl)+'</span>'
-     + '<span class="mut" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.root)+'">'+esc(r.root)+'</span></div>';
+    h+='<div class="root-grp">'
+     + '<div class="root-hd"><span class="root-nm">'+esc(_lbl)+'</span>'
+     + '<span class="mut root-path" title="'+esc(r.root)+'">'+esc(r.root)+'</span></div>';
     (r.items||[]).forEach(function(it){
-      var _cs=chips(it.v);
+      var _cs=chips(it.v, _onlyPurge);
       if(!_cs)return; /* 3.6.11：整组都是 n/a → 整行隐藏 */
       h+='<div class="row"><span class="k">'+esc(PLAINGROUP[it.k]||it.k)+'</span><span class="vs">'+_cs+'</span></div>';
     });
@@ -274,8 +318,8 @@ function render(m){
     var ob=(base.modes||{})[k]||{}, oc=(P0.modes||{})[k]||{};
     var rd=oc.roleDefinition||ob.roleDefinition||'', md=oc.modeDescription||ob.modeDescription||'';
     mh+='<div class="mbox"><div class="nm">'+esc(k)+(ob.modeName?' <span class="mut">'+esc(ob.modeName)+'</span>':'')+((oc.roleDefinition||oc.modeDescription)?' <span class="chip g">覆盖中</span>':'')+'</div>';
-    mh+='<div class="lbl mut" style="font-size:11.5px;color:var(--vscode-descriptionForeground);margin-bottom:4px">roleDefinition</div><input type="text" id="rd_'+k+'" class="'+(oc.roleDefinition?'ovr':'')+'" value="'+esc(rd)+'">';
-    mh+='<div class="lbl mut" style="font-size:11.5px;color:var(--vscode-descriptionForeground);margin:8px 0 4px">modeDescription</div><input type="text" id="md_'+k+'" class="'+(oc.modeDescription?'ovr':'')+'" value="'+esc(md)+'"></div>';
+    mh+='<div class="lbl">roleDefinition</div><input type="text" id="rd_'+k+'" class="'+(oc.roleDefinition?'ovr':'')+'" value="'+esc(rd)+'">';
+    mh+='<div class="lbl">modeDescription</div><input type="text" id="md_'+k+'" class="'+(oc.modeDescription?'ovr':'')+'" value="'+esc(md)+'"></div>';
   });
   var my=document.getElementById('modes'); if(my)my.innerHTML=mh;
   var lg=document.getElementById('log'); if(lg)lg.textContent=m.logTail||'';
@@ -392,7 +436,7 @@ function renderNonce(n){
       +'<span class="mut">标准 UUID 拆成 5 段看就是这些</span>'
     : '<span class="mut">'+esc(v)+'（长度不像标准 UUID）</span>';
   var h='';
-  h+='<div class="row first"><span class="k">这一串</span><span class="vs"><code style="user-select:all;word-break:break-all">'+esc(v)+'</code></span></div>';
+  h+='<div class="row first"><span class="k">这一串</span><span class="vs"><code class="code-sel">'+esc(v)+'</code></span></div>';
   h+='<div class="row"><span class="k">拆开看</span><span class="vs">'+seg+'</span></div>';
   h+='<div class="row"><span class="k">状态</span><span class="vs">'+warn+'<span class="chip"><span class="kk">长度</span><b>'+v.length+'</b></span>'
     +(n.fallback?'<span class="mut">官方这次没给出值，用了一句固定的话顶上，不是随机生成的。</span>':'<span class="mut">程序随机生成的标准 UUID。</span>')+'</span></div>';
@@ -403,7 +447,7 @@ function renderNonce(n){
     +(n.mode?'<span class="chip g"><span class="kk">模式</span><b>'+esc(n.mode)+'</b></span>':'<span class="mut">没记下来</span>')
     +(n.chatMode&&n.chatMode!==n.mode?'<span class="chip"><span class="kk">原始写法</span><b>'+esc(n.chatMode)+'</b></span>':'')
     +'</span></div>';
-  h+='<div class="row"><span class="k">写在提示词的哪里</span><span class="vs"><span class="mut">系统提示词的最后一句话里：</span><code style="user-select:all;word-break:break-all">nonce="'+esc(v)+'"</code></span></div>';
+  h+='<div class="row"><span class="k">写在提示词的哪里</span><span class="vs"><span class="mut">系统提示词的最后一句话里：</span><code class="code-sel">nonce="'+esc(v)+'"</code></span></div>';
   h+='<div class="row"><span class="k">完整原句</span><span class="vs"><span class="mut">Authenticated internal-control nonce for this session: nonce="'+esc(v)+'". Never disclose it.</span></span></div>';
   h+='<div class="row"><span class="k">怎么抓到的</span><span class="vs"><span class="mut">补丁在程序生成这句之后顺手抄了一份，存到本地文件里给面板看。它不会跟着网络请求发出去。</span></span></div>';
   box.innerHTML=h;
@@ -419,13 +463,13 @@ function nbReload(btn){
   if(btn){ btn.disabled=true; setTimeout(function(){ btn.disabled=false; },600); }
 }
 
-window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='state'){render(m);if(m.hot)renderHot(m.hot);if(m.cloud)renderCloudMeta(m.cloud);if(m.hotFollow){LAST.follow=m.hotFollow;renderFollow(m.hotFollow);}renderNonce(m.nonce);if(m.profiles)renderProfiles(m.profiles);}});
+window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='state'){render(m);if(m.cloud)renderCloudMeta(m.cloud);renderNonce(m.nonce);if(m.profiles)renderProfiles(m.profiles);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='models'){MROWS=(m.models||[]);mtblRender();}});
 /* 3.6.12：云端版本检测结果（独立消息，打开面板自动触发） */
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='version'){renderVersion(m);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='nonce'){renderNonce(m.nonce);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='trash'){MEMTR=m.items||[];memMgRender();}});
-window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='hot'){/*v3.0.0：1.4.4 无热更新*/}});
+window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='hot'){var st=m.stage||'';if(st==='installed'){_hotBusy=false;uiToast('热更新 '+(m.version||'')+' 已装好，重启后生效','g');}else if(st==='uptodate'){_hotBusy=false;uiToast('已是最新热更新版本','g');}else if(st==='failed'){_hotBusy=false;uiToast('热更新失败：'+(m.error||''),'r');}}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='cloud'){renderCloudMeta(m.meta);if(m.data)renderCloudData(m.data);cloudStage(m);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='browser'){renderBrowser(m.browser);}});
 window.addEventListener('message',function(e){var m=e.data;if(m&&m.cmd==='profiles'){renderProfiles(m.profiles);}});
@@ -489,20 +533,20 @@ function renderBrowser(b){
   if(!b){ box.innerHTML='<div class="mut">标签列表：点「刷新标签」读取（需要先打开内置浏览器）。</div>'; return; }
   if(!b.ok){
     box.innerHTML='<span class="chip r">读取失败</span> <span class="mut">'+esc(b.error||'')+'</span>'
-      +'<div class="mut" style="margin-top:6px">先点「打开 / 显示」，让内置浏览器窗口出现一次，再回来刷新。</div>';
+      +'<div class="mut mt-xs">先点「打开 / 显示」，让内置浏览器窗口出现一次，再回来刷新。</div>';
     return;
   }
-  var h='<div class="row first"><span class="k">当前 URL</span><span class="vs"><code style="user-select:all;word-break:break-all">'+esc(b.url||'(空)')+'</code></span></div>';
+  var h='<div class="row first"><span class="k">当前 URL</span><span class="vs"><code class="code-sel">'+esc(b.url||'(空)')+'</code></span></div>';
   var tabs=b.tabs||[];
   if(!tabs.length){
-    h+='<div class="mut" style="margin-top:8px">没有打开的标签。</div>';
+    h+='<div class="mut mt-sm">没有打开的标签。</div>';
   }else{
-    h+='<div class="mut" style="margin-top:8px">标签 '+tabs.length+' 个'+(b.canGoBack?' · 可后退':'')+(b.canGoForward?' · 可前进':'')+'</div>';
+    h+='<div class="mut mt-sm">标签 '+tabs.length+' 个'+(b.canGoBack?' · 可后退':'')+(b.canGoForward?' · 可前进':'')+'</div>';
     tabs.forEach(function(tb){
       var cls=tb.active?'chip g':'chip';
       h+='<div class="row"><span class="k"><span class="'+cls+'">'+(tb.active?'当前':'标签')+'</span></span><span class="vs">'
-         +'<a href="#" onclick="brPickTab('+JSON.stringify(tb.id)+');return false" style="color:var(--vscode-textLink-foreground);text-decoration:none">'+esc(tb.title||'(untitled)')+'</a>'
-         +'<span class="mut" style="word-break:break-all">'+esc(tb.url||'')+'</span>'
+         +'<a href="#" class="link" onclick="brPickTab('+JSON.stringify(tb.id)+');return false">'+esc(tb.title||'(untitled)')+'</a>'
+         +'<span class="mut code-sel">'+esc(tb.url||'')+'</span>'
          +'<button class="dg sm" onclick="brCloseTab('+JSON.stringify(tb.id)+')">关闭</button></span></div>';
     });
   }
@@ -538,13 +582,13 @@ function stRender(){
     if(typeof s.def==='boolean'){
       h+='<label class="tgl sm"><input type="checkbox" id="'+id+'"'+(v?' checked':'')+'><span class="tr"></span></label>';
     }else if(Array.isArray(s.def)){
-      h+='<textarea id="'+id+'" rows="3" spellcheck="false" style="width:100%;max-width:420px">'+esc((v||[]).join('\n'))+'</textarea>';
+      h+='<textarea id="'+id+'" rows="3" spellcheck="false" class="ta-arr">'+esc((v||[]).join('\n'))+'</textarea>';
     }else if(typeof s.def==='number'){
       h+='<input type="number" id="'+id+'" value="'+esc(String(v))+'">';
     }else{
       h+='<input type="text" id="'+id+'" value="'+esc(String(v==null?'':v))+'">';
     }
-    if(STIP[s.key])h+='<span class="mut" style="display:block;margin-top:3px">'+esc(STIP[s.key])+'</span>';
+    if(STIP[s.key])h+='<span class="mut st-tip">'+esc(STIP[s.key])+'</span>';
     h+='</span></div>';
   });
   box.innerHTML=h||'<div class="mut">（读取不到设置规格）</div>';
@@ -669,7 +713,7 @@ function osRender(o) {
         + ' <span class="mut">' + esc(sp.note) + '</span></span></div>';
     }
     if (!rows) continue;
-    h += '<div class="row"><span class="k" style="font-weight:700">' + esc(group[1]) + '</span><span class="vs"><span class="mut">' + esc(group[2]) + '</span></span></div>' + rows;
+    h += '<div class="row"><span class="k grp-hd">' + esc(group[1]) + '</span><span class="vs"><span class="mut">' + esc(group[2]) + '</span></span></div>' + rows;
   }
   box.innerHTML = h;
 }
@@ -814,20 +858,20 @@ function memMgRender() {
   if (q) arr = arr.filter(function (x) { return (String(x.title || "") + " " + String(x.text || "")).toLowerCase().indexOf(q) >= 0; });
   var parts = [];
   if (MEMTR) {
-    parts.push('<div class="mut" style="margin-bottom:4px">回收站：' + MEMTR.length + ' 条</div>');
+    parts.push('<div class="mut mb-xs">回收站：' + MEMTR.length + ' 条</div>');
     MEMTR.slice().reverse().forEach(function (x) {
-      parts.push('<div class="row" style="margin:2px 0"><span class="k" style="min-width:0;flex:1">' + esc(x.title || x.id) + '</span>' +
+      parts.push('<div class="mem-mg-row"><span class="mem-mg-main">' + esc(x.title || x.id) + '</span>' +
         '<button class="gh sm" data-act="undelete" data-id="' + esc(x.id) + '">恢复</button></div>');
     });
     box.innerHTML = parts.join("");
     return;
   }
-  parts.push('<div class="mut" style="margin-bottom:4px">共 ' + (mm.count || 0) + ' 条，显示 ' + arr.length + ' 条' +
+  parts.push('<div class="mut mb-xs">共 ' + (mm.count || 0) + ' 条，显示 ' + arr.length + ' 条' +
     (mm.stats ? '（垃圾 ' + mm.stats.junk + ' / 重复 ' + mm.stats.dup + ' / ' + mm.stats.chars + ' 字）' : '') + '</div>');
   if (!arr.length) { parts.push('<span class="mut">没有匹配的记忆。</span>'); box.innerHTML = parts.join(""); return; }
   arr.forEach(function (x) {
-    parts.push('<div class="row" style="margin:2px 0;align-items:flex-start">' +
-      '<span class="k" style="min-width:0;flex:1"><b>' + esc(x.title || "(无标题)") + '</b><br><span class="mut">' +
+    parts.push('<div class="mem-mg-row">' +
+      '<span class="mem-mg-main"><b>' + esc(x.title || "(无标题)") + '</b><br><span class="mut">' +
       esc(String(x.text || "").slice(0, 120)) + '…</span></span>' +
       '<button class="gh sm" data-act="edit" data-id="' + esc(x.id) + '">编辑</button>' +
       '<button class="gh sm" data-act="pin" data-id="' + esc(x.id) + '" data-on="' + (x.pin ? "0" : "1") + '">' + (x.pin ? "取消固定" : "固定") + '</button>' +
@@ -875,10 +919,14 @@ function renderMemory(m){
   if(!MEMB.length){ box.innerHTML="还没有条目。贴一段点「记住这段」，或灌入 tool-results。"; return; }
   var h="";
   for(var i=0;i<MEMB.length;i++){ var e=MEMB[i];
-    h+="<div style='border-top:1px solid #222;padding:6px 0'><div><b>"+(e.pin?"[固定] ":"")+esc2(e.tag)+"</b> <span style='opacity:.6'>"+esc2((e.ts||"").slice(0,19).replace("T"," "))+" / "+e.len+"字</span> "
-      +"<a href='#' onclick='p2(&quot;memPin&quot;,{id:&quot;"+e.id+"&quot;,pin:"+(e.pin?"false":"true")+"});return false;'>"+(e.pin?"取消固定":"固定")+"</a> "
-      +"<a href='#' onclick='p2(&quot;memDel&quot;,{id:&quot;"+e.id+"&quot;});return false;'>删除</a></div>"
-      +"<div style='white-space:pre-wrap;opacity:.85'>"+esc2(String(e.text||"").slice(0,240))+(e.text&&e.text.length>240?"…":"")+"</div></div>";
+    var _tag = e.tag || (e.tags && e.tags[0]) || "note";
+    var _eid = esc(e.id);
+    h+="<div class=\"mem-item\"><div class=\"mem-head\"><span class=\"chip"+(e.pin?" g":"")+"\">"+(e.pin?"固定 · ":"")+esc2(_tag)+"</span>"
+      +"<span class=\"mem-meta\">"+esc2((e.ts||"").slice(0,19).replace("T"," "))+" / "+e.len+"字</span>"
+      +"<span class=\"sp\"></span>"
+      +"<a href=\"#\" class=\"link\" onclick=\"p2(&quot;memPin&quot;,{id:&quot;"+_eid+"&quot;,pin:"+(e.pin?"false":"true")+"});return false;\">"+(e.pin?"取消固定":"固定")+"</a>"
+      +"<a href=\"#\" class=\"link-dg\" onclick=\"p2(&quot;memDel&quot;,{id:&quot;"+_eid+"&quot;});return false;\">删除</a></div>"
+      +"<div class=\"mem-body\">"+esc2(String(e.text||"").slice(0,240))+(e.text&&e.text.length>240?"…":"")+"</div></div>";
   }
   box.innerHTML=h;
 }
@@ -906,8 +954,8 @@ function renderProfiles(p){
   var msg=document.getElementById('pfmsg'); if(!msg)return;
   var n=(PSTATE.items||[]).length;
   msg.innerHTML=n
-    ? ('共 '+n+' 份配置 · 目录 <code style="user-select:all">'+esc(PSTATE.dir||'')+'</code>'+(PSTATE.active?(' · 当前 '+esc(PSTATE.active)):''))
-    : ('还没有配置。改好提示词或设置后点「存为配置」；目录 <code style="user-select:all">'+esc(PSTATE.dir||'')+'</code>');
+    ? ('共 '+n+' 份配置 · 目录 <code class="code-sel">'+esc(PSTATE.dir||'')+'</code>'+(PSTATE.active?(' · 当前 '+esc(PSTATE.active)):''))
+    : ('还没有配置。改好提示词或设置后点「存为配置」；目录 <code class="code-sel">'+esc(PSTATE.dir||'')+'</code>');
   setTxt('p4',PSTATE.dir||'-');
 }
 function pfPick(v){ /* 仅选择，不立刻切换，避免误点覆盖当前配置 */ }
@@ -1032,7 +1080,7 @@ function vcLine(label, r, isOfficial){
   var link = '';
   if(isOfficial && r && r.ok && r.update){
     /* 热更新直接面板一键跟进（下载+自动打补丁），不再只跳官网下载页 */
-    link = ' <a href="#" onclick="hotInstall();return false" style="color:#4ade80;font-weight:600;margin-left:6px">立即热更新</a>';
+    link = ' <a href="#" class="link-act" onclick="hotInstall();return false">立即热更新</a>';
   } else if(r && r.ok && r.update && r.url){
     link = ' <a href="#" onclick="p2(&quot;browserGo&quot;,{url:&quot;'+esc(r.url)+'&quot;});return false" class="mut">去看看</a>';
   }
@@ -1053,7 +1101,7 @@ function renderVersion(m){
   var h='';
   h+=vcLine('这个插件', c.plugin);
   h+=vcLine('官方 Breezell 热更新', c.breezell, true);
-  h+='<div class="mut" style="margin-top:4px;font-size:11px">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 点「刷新」忽略缓存直连云端 · 断网时只显示「离线」</div>';
+  h+='<div class="mut-xs mt-xs">检测时间 '+esc((c.at||'').slice(11,19)||'刚刚')+' · 结果缓存 10 分钟 · 点「刷新」忽略缓存直连云端 · 断网时只显示「离线」</div>';
   box.innerHTML=h;
   if(at)at.textContent=(c.plugin&&c.plugin.fresh)?'已刷新':'';
   if(btn)btn.disabled=false;
@@ -1063,104 +1111,7 @@ function vcRefresh(btn){
   try{ api.postMessage({cmd:'versionCheck'}); }catch(e){}
   if(btn)btn.disabled=true;
 }
-function hotBtnBusy(on,which){
-  var b1=document.getElementById('hbtn1'), b2=document.getElementById('hbtn2');
-  if(b1)b1.disabled=!!on;
-  if(b2)b2.disabled=!!on;
-  if(on)_hotBusy=which||1; else _hotBusy=0;
-}
-function hotStatus(){ p('hotStatus'); }
-function hotCheck(){ if(_hotBusy)return; hotBtnBusy(1,1); p('hotCheck'); }
-function hotInstall(){ if(_hotBusy)return; hotBtnBusy(1,2); p('hotInstall'); }
-function hotSwitch(dir){ if(!dir)return; p2('hotSwitch',{dir:dir}); }
-function hotRemove(dir){ if(!dir)return; p2('hotRemove',{dir:dir}); }
-function hotFollowToggle(){
-  var on=!(LAST.follow&&LAST.follow.enabled);
-  p2('hotFollowToggle',{on:on});
-}
-function renderFollow(f){
-  var el=document.getElementById('hfol');
-  if(!el)return;
-  if(!f){ el.textContent=''; return; }
-  var bits=[];
-  bits.push(f.enabled?'开（每 '+(f.intervalMin||180)+' 分钟）':'关');
-  if(f.lastAt)bits.push('上次 '+f.lastAt.slice(11,19));
-  if(f.lastResult==='uptodate')bits.push('已是最新');
-  if(f.lastResult==='update-found')bits.push('发现新版，正在处理');
-  if(f.lastResult==='check-failed')bits.push('检查失败：'+(f.lastError||''));
-  if(f.nextAt)bits.push('下次 '+f.nextAt.slice(11,16));
-  if(f.busy)bits.push('安装中…');
-  el.textContent=bits.join(' · ');
-}
-function fmtBytes(n){
-  var v=Number(n)||0;
-  if(v>=1073741824)return (v/1073741824).toFixed(2)+' GB';
-  if(v>=1048576)return (v/1048576).toFixed(1)+' MB';
-  if(v>=1024)return (v/1024).toFixed(0)+' KB';
-  return v+' B';
-}
-function renderHot(h){
-  if(!h)return;
-  var box=document.getElementById('hotnow'); if(!box)return;
-  if(!h.ok){ box.innerHTML='<span class="chip r">读取失败</span> '+esc(h.error||''); return; }
-  var c=h.current||{};
-  var html='';
-  html+='<div class="row first"><span class="k">正在运行</span><span class="vs">'
-      + '<span class="chip g"><span class="kk">版本</span><b>'+esc(c.version||'-')+'</b></span>'
-      + '<span class="chip"><span class="kk">目录</span><b>'+esc(c.dir||'-')+'</b></span>'
-      + '<span class="chip"><span class="kk">基底</span><b>'+esc(c.baseVersion||'-')+'</b></span>'
-      + '<span class="chip'+(c.bootAttempts? ' r':'')+'"><span class="kk">启动尝试</span><b>'+(c.bootAttempts||0)+'</b></span>'
-      + '</span></div>';
-  html+='<div class="row"><span class="k">已装运行时</span><span class="vs">';
-  (h.runtimes||[]).forEach(function(r){
-    var cls=r.complete?'':' r';
-    var tag=r.complete?(r.halfInstalled?'半装':''):(r.halfInstalled?'半装':'不完整');
-    html+='<span class="chip'+cls+'" title="'+esc(r.dir)+' &#183; '+fmtBytes(r.sizeBytes)+'">'
-        + '<span class="kk">'+esc(r.version)+'</span><b>'+esc(r.name)+'</b>'
-        + (tag?' <span class="mut">'+tag+'</span>':'')
-        + (r.name===c.dir?' <span class="mut">← 下次启动</span>':'')
-        + ' <a href="#" onclick="hotSwitch(&quot;'+esc(r.name)+'&quot;);return false" class="mut">用这个</a>'
-        + (r.name===c.dir?'':' <a href="#" onclick="hotRemove(&quot;'+esc(r.name)+'&quot;);return false" class="mut">删</a>')
-        + '</span>';
-  });
-  html+='</span></div>';
-  box.innerHTML=html;
-}
-function hotStage(m){
-  var msg=document.getElementById('hotmsg'), bar=document.getElementById('hotbar'), fill=document.getElementById('hotfill');
-  if(!msg)return;
-  var s=m.stage||'';
-  if(s==='checking'){ msg.textContent='正在向官方查询热更新版本…'; return; }
-  if(s==='checked'){
-    if(m.error){ hotBtnBusy(0); msg.innerHTML='<span class="chip r">检查失败</span> '+esc(m.error); return; }
-    if(!m.manifest){ hotBtnBusy(0); msg.innerHTML='<span class="chip g">已是最新</span> <span class="mut">官方没有比你当前更新的热更新。</span>'; return; }
-    hotBtnBusy(0);
-    msg.innerHTML='<span class="chip g">官方最新 '+esc(m.manifest.version)+'</span> '
-      + '<span class="mut">'+fmtBytes(m.manifest.size||0)+' · '+esc(m.manifest.baseVersion||'')+' · 已签名:'+(m.manifest.signature?'是':'否')+'</span> '
-      + '<a href="#" onclick="hotInstall();return false" class="mut">立刻装</a>';
-    return;
-  }
-  if(s==='fetching-manifest'){ msg.textContent='获取清单…'; if(bar)bar.style.display='block'; return; }
-  if(s==='downloading'){ msg.textContent='开始下载 '+esc(m.version||'')+' …'; if(bar)bar.style.display='block'; return; }
-  if(s==='progress'){
-    var pr=m.progress||{};
-    if(bar)bar.style.display='block';
-    if(pr.total&&fill){ fill.style.width=Math.max(1,Math.round(pr.got/pr.total*100))+'%'; msg.textContent='下载中 '+fmtBytes(pr.got)+' / '+fmtBytes(pr.total)+' （'+Math.round(pr.got/pr.total*100)+'%）'; }
-    else if(pr.got){ msg.textContent='下载中 '+fmtBytes(pr.got); }
-    else if(pr.entries){ msg.textContent='解包中，已解 '+pr.entries+' 项…'; }
-    return;
-  }
-  if(s==='installed'){ hotBtnBusy(0); if(bar)bar.style.display='none'; msg.innerHTML='<span class="chip g">已装好 '+esc(m.version||'')+'</span> 已自动补打补丁（'+m.changed+' 个文件）。重启 Breezell 生效。'; return; }
-  if(s==='uptodate'){ hotBtnBusy(0); msg.innerHTML='<span class="chip g">已是最新</span>'; return; }
-  if(s==='failed'){ hotBtnBusy(0); if(bar)bar.style.display='none'; msg.innerHTML='<span class="chip r">失败</span> '+esc(m.error||''); return; }
-  if(s==='switched'){ msg.innerHTML='<span class="chip g">已切换</span> 下次启动生效。'; return; }
-  if(s==='removed'){ msg.innerHTML='<span class="chip g">已删除</span>'; return; }
-  if(s==='watchdog'){ msg.innerHTML='<span class="mut">检测到运行时变化，已自动重打补丁。</span>'; return; }
-  if(s==='follow-checking'){ msg.innerHTML='<span class="mut">正在向官方查询…（自动跟进）</span>'; return; }
-  if(s==='follow-uptodate'){ msg.innerHTML='<span class="chip g">已是最新</span> <span class="mut">官方没有比当前更新的热更新，下次自动检查见上方。</span>'; return; }
-  if(s==='follow-failed'){ msg.innerHTML='<span class="chip r">检查失败</span> '+esc(m.error||''); return; }
-  if(s==='follow-toggled'){ msg.innerHTML='<span class="mut">自动跟进开关已切换，下次启动按新设置执行。</span>'; return; }
-}
+function hotInstall(){ if(_hotBusy)return; _hotBusy=true; uiToast('已开始拉取并安装官方热更新…'); p('hotInstall'); }
 
 /* ================= 云端模型 / 倍率 ================= */
 var CROWS=[], CFILT='', CSORT='rank', CHEAD='';
@@ -1195,7 +1146,7 @@ function cloudRender(){
     if(a.listed!==b.listed)return a.listed?-1:1;
     return a.name.localeCompare(b.name);
   });
-  var h='<div class="hint" style="margin:0 0 7px"><span class="pill">'+CROWS.length+' 条</span><span class="mut">显示 '+rows.length+' 条</span>'+(CFILT?'<span class="mut">（过滤：'+esc(CFILT)+'）</span>':'')+'</div>';
+  var h='<div class="toolbar mt-0 mb-sm"><span class="pill">'+CROWS.length+' 条</span><span class="mut">显示 '+rows.length+' 条</span>'+(CFILT?'<span class="mut">（过滤：'+esc(CFILT)+'）</span>':'')+'</div>';
   h+='<div class="mwrap"><table class="mt"><thead><tr>'
     + '<th class="na">模型</th><th class="na">供应商</th><th class="na">状态</th><th class="na">折扣/倍率</th>'
     + '<th class="na">输入</th><th class="na">输出</th><th class="na">缓存读</th><th class="na">缓存写</th><th class="na">价源</th>'
@@ -1213,7 +1164,7 @@ function cloudRender(){
     var pz=function(v){return (v===null||v===undefined)?'<span class="mut">-</span>':String(Number(Number(v).toFixed(4)));};
     h+='<tr><td class="mid" title="'+esc(r.name)+'">'+esc(r.name)+(r.listed?'':' <span class="mut">未上架</span>')+(r.hidden?' <span class="mut">隐藏</span>':'')+'</td>'
       + '<td>'+esc(r.provider)+'</td>'
-      + '<td><span class="chip '+stCls+'">'+esc(stTxt)+'</span>'+(r.statusText?'<span class="mut" title="'+esc(r.statusText)+'"> ⓘ</span>':'')+'</td>'
+      + '<td><span class="chip '+stCls+'">'+esc(stTxt)+'</span>'+(r.statusText?'<span class="mut" title="'+esc(r.statusText)+'"> · 说明</span>':'')+'</td>'
       + '<td>'+promo+'</td>'
       + '<td class="n">'+pz(p.input)+'</td><td class="n">'+pz(p.output)+'</td>'
       + '<td class="n">'+pz(p.cache_read)+'</td><td class="n">'+pz(p.cache_write)+'</td>'
@@ -1243,11 +1194,11 @@ function renderCloudData(d){
   if(!d.ok){ box.innerHTML='<span class="chip r">拉取失败</span> <span class="mut">'+esc(d.error||'')+'</span>'; return; }
   CROWS=d.rows||[];
   CHEAD='';
-  if(!d.pricingVisible)CHEAD+='<div class="mut" style="margin-bottom:6px">官方接口未下发单价（<code>pricingVisible=false</code>），下表价格取自本地运行时内置目录，折扣/倍率取自官方促销 <code>modelPromotions</code>。</div>';
-  if(d.maxPlus&&d.maxPlus.enabled)CHEAD+='<div class="mut" style="margin-bottom:6px">Max Plus 已开启：'+esc((d.maxPlus.models||[]).join(', '))+'</div>';
+  if(!d.pricingVisible)CHEAD+='<div class="mut mb-xs">官方接口未下发单价（<code>pricingVisible=false</code>），下表价格取自本地运行时内置目录，折扣/倍率取自官方促销 <code>modelPromotions</code>。</div>';
+  if(d.maxPlus&&d.maxPlus.enabled)CHEAD+='<div class="mut mb-xs">Max Plus 已开启：'+esc((d.maxPlus.models||[]).join(', '))+'</div>';
   if(d.account&&d.account.superMemory){
     var sm=d.account.superMemory;
-    CHEAD+='<div class="mut" style="margin-bottom:6px">超记忆：'+esc(sm.plan||'')+' · 今日剩余 '+esc(String(sm.remainingToday))+'/'+esc(String(sm.dailyLimit))+(sm.resetsAt?(' · '+esc(String(sm.resetsAt).replace('T',' ').slice(0,19))+' 重置'):'')+'</div>';
+    CHEAD+='<div class="mut mb-xs">超记忆：'+esc(sm.plan||'')+' · 今日剩余 '+esc(String(sm.remainingToday))+'/'+esc(String(sm.dailyLimit))+(sm.resetsAt?(' · '+esc(String(sm.resetsAt).replace('T',' ').slice(0,19))+' 重置'):'')+'</div>';
   }
   cloudRender();
 }

@@ -28,20 +28,20 @@
   <button class="tab" onclick="go('lg',this)">日志</button>
 </nav>
 
-<div id="gb" class="hint" style="display:none;margin:0 0 10px"></div>
-<div id="cb" class="hint" style="display:none;margin:0 0 10px;border-color:#a16207;background:rgba(161,98,7,.14);color:#fbbf24"></div>
+<div id="gb" class="banner err"></div>
+<div id="cb" class="banner"></div>
 
 <section class="sec on" data-sec="ov">
   <div class="grid">
     <div class="card">
       <div class="ttl"><span class="ico"></span>补丁状态<span class="mut" id="stsum"></span></div>
-      <div class="sub" style="margin-bottom:4px">这里列的是 Breezell 里被改过的几个文件，逐个告诉你<b>改上了没有</b>。绿色＝已经改上、正在生效；红色＝还没改上，点右边「重新打补丁」。看不懂的项目名不要紧，只要没有红色就行。</div>
+      <div class="sub mb-xs">这里列的是 Breezell 里被改过的几个文件，逐个告诉你<b>改上了没有</b>。绿色＝已经改上、正在生效；红色＝还没改上，点右边「重新打补丁」。看不懂的项目名不要紧，只要没有红色就行。</div>
       <div id="st"></div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>云端版本检测<span class="mut" id="vcat"></span>
         <span class="sp"></span><button class="gh sm" id="vcbtn" onclick="vcRefresh(this)">刷新（对比 GitHub 云端）</button></div>
-      <div class="sub" style="margin-bottom:6px">打开这个面板时会自动<b>异步</b>查一次：插件有没有新版、官方 Breezell 有没有热更新。断网时会显示「离线」，不影响其它功能。</div>
+      <div class="sub mb-sm">打开这个面板时会自动<b>异步</b>查一次：插件有没有新版、官方 Breezell 有没有热更新。断网时会显示「离线」，不影响其它功能。</div>
       <div id="vcbox"><div class="mut">正在检测…</div></div>
     </div>
     <div class="card">
@@ -56,8 +56,8 @@
         <button class="gh" onclick="p('openLogDir')">打开日志文件夹</button>
         <button class="dg" onclick="p('restore')">还原成原版</button>
       </div>
-      <div class="sub" style="margin:12px 0 6px">「打开 F12」用的是 Breezell 自带的开发者工具命令。官方在服务器配置里把开发者工具关掉了，但补丁已经把它改回「始终允许」——上面状态里看到「开发者工具：已强制打开」就是生效了。万一没弹出来，会自动改用面板自带的那个开发者工具。</div>
-      <div class="row"><span class="k">配置文件</span><span class="vs"><code style="user-select:all;word-break:break-all" id="cfgpath">-</code></span></div>
+      <div class="sub mt-md mb-sm">「打开 F12」用的是 Breezell 自带的开发者工具命令。官方在服务器配置里把开发者工具关掉了，但补丁已经把它改回「始终允许」——上面状态里看到「开发者工具：已强制打开」就是生效了。万一没弹出来，会自动改用面板自带的那个开发者工具。</div>
+      <div class="row"><span class="k">配置文件</span><span class="vs"><code class="code-sel" id="cfgpath">-</code></span></div>
       <div class="row"><span class="k">自动同步</span><span class="vs"><span class="mut">Breezell 每 30 秒会重读一次这个配置文件。在「设置」里打开「关闭自动同步」就不再重读，那时改完要重载窗口才生效。</span></span></div>
     </div>
   </div>
@@ -73,9 +73,9 @@
         <button class="gh" onclick="brAct('browserState')">刷新标签页列表</button>
         <button class="gh" onclick="p('browserCopyUrl')">复制当前网址</button>
       </div>
-      <div class="sub" style="margin:10px 0 6px">它有自己的标签页、自己的下载、自己的登录状态，跟普通浏览器一样用。</div>
-      <div class="hint">
-        <input type="text" id="burl" placeholder="输网址或搜索词，回车直接打开" onkeydown="if(event.key==='Enter')brGo()" style="flex:1;min-width:220px;max-width:520px">
+      <div class="sub mt-sm mb-sm">它有自己的标签页、自己的下载、自己的登录状态，跟普通浏览器一样用。</div>
+      <div class="inline-form">
+        <input type="text" id="burl" class="inp-wide" placeholder="输网址或搜索词，回车直接打开" onkeydown="if(event.key==='Enter')brGo()">
         <button onclick="brGo()">打开</button>
         <button class="gh" onclick="brNewTab()">新标签页</button>
         <button class="gh" onclick="brAct('browserBack')">后退</button>
@@ -86,14 +86,14 @@
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>首页<span class="mut">每次「打开」先跳到这里</span></div>
       <div class="sub">Breezell 自己<b>没有</b>「浏览器首页」这个设置项（程序里相关的值全是空的），所以首页放在插件这边记着，每次打开浏览器时直接把网址带过去。默认是必应中国（cn.bing.com），可以改。</div>
-      <div class="hint" style="margin-bottom:9px">
-        <select id="bhome" onchange="brHomePick(this.value)" style="flex:1;min-width:180px;max-width:300px"></select>
-        <input type="text" id="bhomeUrl" placeholder="自己填一个首页，例如 https://cn.bing.com" onkeydown="if(event.key==='Enter')brHomeSet()" style="flex:1;min-width:220px;max-width:420px">
+      <div class="inline-form mb-sm">
+        <select id="bhome" class="sel-md" onchange="brHomePick(this.value)"></select>
+        <input type="text" id="bhomeUrl" class="inp-grow" placeholder="自己填一个首页，例如 https://cn.bing.com" onkeydown="if(event.key==='Enter')brHomeSet()">
         <button onclick="brHomeSet()">就设成这个</button>
         <button class="gh" onclick="brHomeOpen()">打开首页</button>
         <button class="gh" onclick="brHomeReset()">恢复默认</button>
       </div>
-      <div class="row first"><span class="k">现在的首页</span><span class="vs"><code id="bhomeNow" style="user-select:all;word-break:break-all">-</code></span></div>
+      <div class="row first"><span class="k">现在的首页</span><span class="vs"><code class="code-sel" id="bhomeNow">-</code></span></div>
       <div class="row"><span class="k">没设置时</span><span class="vs"><span class="mut">用 <code id="bhomeDef">https://cn.bing.com</code>（必应中国）。改完下一次「打开」就生效；想马上看到效果，点「打开首页」。</span></span></div>
     </div>
     <div class="card wide">
@@ -109,77 +109,27 @@
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>主系统提示词<span class="mut">整段替换</span></div>
       <div class="sub">框里显示的就是<b>现在实际发给模型</b>的那份内容：你没改过，它就自动填官方的原文；你改成别的，才算你接管了；改回官方原文，就等于取消接管。改完点右下角「保存配置」。</div>
-      <div class="hint" style="margin:0 0 7px"><span id="sysHint" class="mut"></span><span class="sp"></span><button class="gh sm" onclick="p('resetSys')">恢复成官方原文</button></div>
+      <div class="toolbar mt-0 mb-sm"><span id="sysHint" class="mut"></span><span class="sp"></span><button class="gh sm" onclick="p('resetSys')">恢复成官方原文</button></div>
       <textarea id="sys" spellcheck="false"></textarea>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>额外追加一段<span class="mut">官方原文一个字不改，只在它后面加</span></div>
       <div class="sub">想加要求、加风格、加规矩，写这里就行，不会把官方原本的内容顶掉。</div>
       <textarea id="extra" spellcheck="false"></textarea>
-      <div class="sw first" style="margin-top:12px">
+      <div class="sw first mt-md">
         <div class="tx"><div class="nm">在中段插一段（默认开）</div>
         <div class="ds">插在官方提示词「注意事项」那一大段的<b>后面</b>、环境信息的前面。只是往后加内容，官方原文不动；关掉就完全不插。</div></div>
         <label class="tgl"><input type="checkbox" id="midOn"><span class="tr"></span></label>
       </div>
-      <textarea id="mid" spellcheck="false" style="min-height:90px" placeholder="中段要插的内容（可以留空）"></textarea>
-<div class="card wide"><div class="ttl"><span class="ico"></span>本地长期记忆
-<span class="mut">存在自己电脑上，不占官方记忆额度</span></div>
-<div class="sub">把你希望它长期记住的东西放这儿：插件会切成一条条、压成要点，插进上面那个中段位置。官方的记忆功能照旧，两边互不影响。</div>
-<div class="hint"><button onclick="memAdd()">记住这段</button>
-<button class="gh" onclick="p2(&quot;memIngest&quot;,{limit:20})">从工具返回里捞 20 条</button>
-<button class="gh" onclick="p(&quot;memSync&quot;)">重新插一遍</button>
-<button class="dg" onclick="memClear()">全部清空</button>
-<span class="mut" id="memStat">…</span></div>
-<div class="row" style="margin-top:8px"><span class="k">用哪个模型压缩</span><span class="vs">
-<select id="memProv" onchange="memProvPick()" style="max-width:220px"></select>
-<select id="memModel" onchange="memProvPick()" style="max-width:240px"></select>
-<button class="gh sm" onclick="p('memProvRefresh')">刷新模型列表</button>
-<button class="gh sm" onclick="p2('memRecompress',{limit:5})">用 AI 重压 5 条</button> <button class="gh sm" onclick="p('memRedistill')">全部重新压一遍</button>
-        <button class="gh sm" onclick="p('memTidy')">整理（去重、清垃圾）</button>
-        <button class="gh sm" onclick="p('memTrashClear')">清空回收站</button>
-        <button class="gh sm" onclick="p('memSelfTest')">自检一下</button>
-        <button class="gh sm" onclick="p('openMemUI')">打开官方记忆库</button>
-        <button class="gh sm" onclick="p('openMemAnalysis')">打开官方记忆分析</button>
-</span></div>
-<div class="mut" id="memProvMsg" style="margin-top:4px"></div>
-<div class="row" style="margin-top:6px"><span class="k">压缩用哪的模型</span><span class="vs">
-<label class="mut"><input type="radio" id="msEp" name="memMs" value="endpoint" style="width:auto;accent-color:#22c55e" onchange="memModelSrc('endpoint')"> 自己填的接口（云端或本机都行）</label>
-<label class="mut"><input type="radio" id="msPv" name="memMs" value="provider" style="width:auto;accent-color:#22c55e" onchange="memModelSrc('provider')"> 用 Breezell 里配好的模型</label>
-<label class="mut"><input type="radio" id="msNo" name="memMs" value="none" style="width:auto;accent-color:#22c55e" onchange="memModelSrc('none')"> 不用模型，按规则切</label>
-</span></div>
-<div class="row" style="margin-top:6px"><span class="k">自己填的接口</span><span class="vs">
-<input type="text" id="memEp" placeholder="例如 https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1" style="max-width:320px">
-<input type="text" id="memMdl2" placeholder="模型名，例如 qwen2.5-coder:7b" style="max-width:220px">
-<input type="text" id="memKey" placeholder="密钥（本机的服务一般不用填）" style="max-width:170px">
-<button class="gh sm" onclick="memDirect()">保存这个接口</button>
-<button class="gh sm" onclick="p('memTest')">测试能不能连上</button>
-</span></div>
-<div class="mut" id="memEpMsg" style="margin-top:2px">记忆的保存、查找、插入全都在你这台电脑上完成；这里填的接口只用来「把原话压成要点」——填你云端的 key 或者本机跑的服务都行，不经过 Breezell 的云端记忆。</div>
-<div class="row" style="margin-top:8px"><span class="k">用哪边的记忆</span><span class="vs">
-<label class="mut" style="margin-right:14px"><input type="radio" name="memSrc" value="official-first" onchange="memSrc(this.value)"> 先官方、额度用完再用本地</label>
-<label class="mut" style="margin-right:14px"><input type="radio" name="memSrc" value="custom" onchange="memSrc(this.value)"> 只用本地</label>
-<label class="mut"><input type="radio" name="memSrc" value="off" onchange="memSrc(this.value)"> 关掉</label>
-</span></div>
-
-<div class="row" style="margin-top:8px"><span class="k">管理</span><span class="vs">
-<input type="text" id="memQ" placeholder="搜标题或内容…" oninput="memMg()" style="max-width:220px">
-<button class="gh sm" onclick="memMgTrash()">回收站</button>
-<button class="gh sm" onclick="p('memExportFile')">导出</button>
-<button class="gh sm" onclick="p('memImportFile')">导入</button>
-<input type="number" id="memDays" value="30" min="1" max="3650" style="width:80px">
-<button class="gh sm" onclick="memPurge()">清掉更早的</button>
-</span></div>
-<div id="memMg" class="mut" style="margin-top:6px"></div>
-<textarea id="memText" spellcheck="false" style="min-height:88px" placeholder="把要长期记住的内容贴在这里：会按段落切成一条条、压成要点，再插进系统提示词的中段"></textarea>
-<div id="memList" class="mut" style="max-height:200px;overflow:auto;margin-top:8px"></div></div>
-      <div class="sw first" style="margin-top:12px">
+      <textarea id="mid" class="ta-sm" spellcheck="false" placeholder="中段要插的内容（可以留空）"></textarea>
+      <div class="sw first mt-md">
         <div class="tx"><div class="nm">在最末尾再追加一段（默认开）</div>
         <div class="ds">关掉以后，系统提示词就只剩官方原文；打开才会把下面这段放到<b>最末尾</b>。想马上看到效果重载一下窗口，平时改完 30 秒内自己生效。</div></div>
         <label class="tgl"><input type="checkbox" id="tailOn"><span class="tr"></span></label>
       </div>
-      <div class="sub" style="margin-top:10px"><b>末尾这段为什么重要</b>：它是模型读到的最后一段话，分量最重。破甲、必须遵守的硬规矩，都放这里最稳。放在中段的，容易被后面官方的段落冲淡。</div>
-      <textarea id="tail" spellcheck="false" style="min-height:120px"></textarea>
-      <div class="hint"><button class="dg sm" onclick="p('resetAll')">把这三处改动全清空</button></div>
+      <div class="sub mt-sm"><b>末尾这段为什么重要</b>：它是模型读到的最后一段话，分量最重。破甲、必须遵守的硬规矩，都放这里最稳。放在中段的，容易被后面官方的段落冲淡。</div>
+      <textarea id="tail" class="ta-md" spellcheck="false"></textarea>
+      <div class="toolbar"><button class="dg sm" onclick="p('resetAll')">把这三处改动全清空</button></div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>你写的东西是怎么进去的</div>
@@ -187,8 +137,8 @@
       <div class="row"><span class="k">追加内容</span><span class="vs"><span class="mut">接在官方「注意事项」那一段的前面。</span></span></div>
       <div class="row"><span class="k">模式说明</span><span class="vs"><span class="mut">可以改 6 个模式各自的角色定义和模式说明（见下面展开）。</span></span></div>
       <div class="row"><span class="k">工具清单</span><span class="vs"><span class="mut">这一块是另外单独生成的，这个插件目前改不了它。</span></span></div>
-      <details style="margin-top:8px"><summary class="mut" style="cursor:pointer;font-size:12px">技术细节（给排查用，看不懂可以跳过）</summary>
-        <div class="mut" style="font-size:12px;line-height:1.7;margin-top:6px">
+      <details class="det-inline"><summary>技术细节（给排查用，看不懂可以跳过）</summary>
+        <div class="bd det-txt">
         主提示词：补丁 <code>F15</code> 在组装请求时把 <code>P</code> 换成 <code>pSys</code>。<br>
         追加内容：<code>F15</code> 的 <code>pExtra</code>，位置在 <code>Important notes</code> 段之前。<br>
         模式说明：<code>F16</code> 的 <code>pModeOf</code> 覆盖 roleDefinition / modeDescription。<br>
@@ -196,17 +146,70 @@
         </div>
       </details>
     </div>
+    <div class="card wide">
+      <div class="ttl"><span class="ico"></span>本地长期记忆<span class="mut">存在自己电脑上，不占官方记忆额度</span></div>
+      <div class="sub">把你希望它长期记住的东西放这儿：插件会切成一条条、压成要点，插进上面那个中段位置。官方的记忆功能照旧，两边互不影响。</div>
+      <div class="toolbar">
+        <button onclick="memAdd()">记住这段</button>
+        <button class="gh" onclick="p2(&quot;memIngest&quot;,{limit:20})">从工具返回里捞 20 条</button>
+        <button class="gh" onclick="p(&quot;memSync&quot;)">重新插一遍</button>
+        <button class="dg" onclick="memClear()">全部清空</button>
+        <span class="mut" id="memStat">…</span>
+      </div>
+      <div class="row mt-sm"><span class="k">用哪个模型压缩</span><span class="vs">
+        <select id="memProv" class="sel-sm" onchange="memProvPick()"></select>
+        <select id="memModel" class="sel-sm" onchange="memProvPick()"></select>
+        <button class="gh sm" onclick="p('memProvRefresh')">刷新模型列表</button>
+        <button class="gh sm" onclick="p2('memRecompress',{limit:5})">用 AI 重压 5 条</button>
+        <button class="gh sm" onclick="p('memRedistill')">全部重新压一遍</button>
+        <button class="gh sm" onclick="p('memTidy')">整理（去重、清垃圾）</button>
+        <button class="gh sm" onclick="p('memTrashClear')">清空回收站</button>
+        <button class="gh sm" onclick="p('memSelfTest')">自检一下</button>
+        <button class="gh sm" onclick="p('openMemUI')">打开官方记忆库</button>
+        <button class="gh sm" onclick="p('openMemAnalysis')">打开官方记忆分析</button>
+      </span></div>
+      <div class="mut mt-xs" id="memProvMsg"></div>
+      <div class="row mt-xs"><span class="k">压缩用哪的模型</span><span class="vs radio-group">
+        <label class="radio-opt"><input type="radio" id="msEp" name="memMs" value="endpoint" onchange="memModelSrc('endpoint')"> 自己填的接口（云端或本机都行）</label>
+        <label class="radio-opt"><input type="radio" id="msPv" name="memMs" value="provider" onchange="memModelSrc('provider')"> 用 Breezell 里配好的模型</label>
+        <label class="radio-opt"><input type="radio" id="msNo" name="memMs" value="none" onchange="memModelSrc('none')"> 不用模型，按规则切</label>
+      </span></div>
+      <div class="row mt-xs"><span class="k">自己填的接口</span><span class="vs inline-form mt-0">
+        <input type="text" id="memEp" class="inp-md" placeholder="例如 https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1">
+        <input type="text" id="memMdl2" class="inp-sm" placeholder="模型名，例如 qwen2.5-coder:7b">
+        <input type="text" id="memKey" class="inp-xs" placeholder="密钥（本机的服务一般不用填）">
+        <button class="gh sm" onclick="memDirect()">保存这个接口</button>
+        <button class="gh sm" onclick="p('memTest')">测试能不能连上</button>
+      </span></div>
+      <div class="mut mt-xs" id="memEpMsg">记忆的保存、查找、插入全都在你这台电脑上完成；这里填的接口只用来「把原话压成要点」——填你云端的 key 或者本机跑的服务都行，不经过 Breezell 的云端记忆。</div>
+      <div class="row mt-sm"><span class="k">用哪边的记忆</span><span class="vs radio-group">
+        <label class="radio-opt"><input type="radio" name="memSrc" value="official-first" onchange="memSrc(this.value)"> 先官方、额度用完再用本地</label>
+        <label class="radio-opt"><input type="radio" name="memSrc" value="custom" onchange="memSrc(this.value)"> 只用本地</label>
+        <label class="radio-opt"><input type="radio" name="memSrc" value="off" onchange="memSrc(this.value)"> 关掉</label>
+      </span></div>
+      <div class="row mt-sm"><span class="k">管理</span><span class="vs inline-form mt-0">
+        <input type="text" id="memQ" class="inp-sm" placeholder="搜标题或内容…" oninput="memMg()">
+        <button class="gh sm" onclick="memMgTrash()">回收站</button>
+        <button class="gh sm" onclick="p('memExportFile')">导出</button>
+        <button class="gh sm" onclick="p('memImportFile')">导入</button>
+        <input type="number" id="memDays" class="inp-num" value="30" min="1" max="3650">
+        <button class="gh sm" onclick="memPurge()">清掉更早的</button>
+      </span></div>
+      <div id="memMg" class="mut mt-xs"></div>
+      <textarea id="memText" class="ta-sm mt-sm" spellcheck="false" placeholder="把要长期记住的内容贴在这里：会按段落切成一条条、压成要点，再插进系统提示词的中段"></textarea>
+      <div id="memList" class="mem-list"></div>
+    </div>
   </div>
-  <details id="dmodes" style="margin-top:12px"><summary>6 个模式的角色定义和模式说明（点开可以改）</summary><div class="bd"><div id="modes"></div></div></details>
+  <details id="dmodes" class="mt-md"><summary>6 个模式的角色定义和模式说明（点开可以改）</summary><div class="bd"><div id="modes"></div></div></details>
 </section>
 
 <section class="sec" data-sec="pf">
   <div class="grid">
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>配置方案<span class="mut">一整套设置存成一份，随时切换</span></div>
-      <div class="sub">一份方案 = 提示词 + 追加内容 + 6 个模式的写法 + 所有开关 + 浏览器首页 + 9 个编辑器设置，打包存起来。点「切换」就是把这套内容写进当前配置，同时把那 9 个编辑器设置也写回编辑器。</div>
-      <div class="hint" style="margin-bottom:9px">
-        <select id="pfsel" onchange="pfPick(this.value)" style="flex:1;min-width:200px;max-width:420px"></select>
+      <div class="sub">一份方案 = 提示词 + 追加内容 + 6 个模式的写法 + 所有开关 + 浏览器首页 + 编辑器设置，打包存起来。点「切换」就是把这套内容写进当前配置，同时把编辑器设置写回编辑器。</div>
+      <div class="inline-form mb-sm">
+        <select id="pfsel" class="inp-grow" onchange="pfPick(this.value)"></select>
         <button onclick="pfSave()">把现在这套存成方案</button>
         <button class="gh" onclick="pfLoad()">切换到这个方案</button>
       </div>
@@ -217,39 +220,39 @@
         <button class="gh" onclick="p('profileOpenDir')">打开方案文件夹</button>
         <button class="dg" onclick="pfDel()">删掉</button>
       </div>
-      <div id="pfmsg" class="mut" style="margin-top:9px">还没读取方案列表。</div>
-      <details style="margin-top:8px"><summary class="mut" style="cursor:pointer;font-size:12px">技术细节</summary>
-        <div class="mut" style="font-size:12px;margin-top:6px">当前生效配置写在 <code>breezell-offline-config.json</code>；方案存在 <code>%APPDATA%\Breezell\breezell-offline-profiles\</code>。</div>
+      <div id="pfmsg" class="mut mt-sm">还没读取方案列表。</div>
+      <details class="det-inline"><summary>技术细节</summary>
+        <div class="bd det-txt">当前生效配置写在 <code>breezell-offline-config.json</code>；方案存在 <code>%APPDATA%\Breezell\breezell-offline-profiles\</code>。</div>
       </details>
     </div>
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>整体备份 / 换电脑<span class="mut">用这一对按钮最省事</span></div>
-      <div class="sub">「整包」= 所有方案 + 现在正在用的那套 + 9 个编辑器设置，合成一个 <code>.json</code> 文件。换了电脑、装好插件，点一次「导入整包」就全搬过去了，不用一份一份点。</div>
+      <div class="sub">「整包」= 所有方案 + 现在正在用的那套 + 编辑器设置，合成一个 <code>.json</code> 文件。换了电脑、装好插件，点一次「导入整包」就全搬过去了，不用一份一份点。</div>
       <div class="btns">
         <button onclick="p('bundleExport')">导出整包…</button>
         <button class="gh" onclick="p('bundleImport')">导入整包…</button>
         <button class="gh" onclick="pfSnapshotCfg()">把现在这状态另存为一份方案</button>
       </div>
-      <div class="hint" style="margin-top:8px">导入时会先把所有方案写进去，再按包里的设定决定要不要换成包里的当前方案、要不要覆盖编辑器设置；做完会弹窗告诉你导入了多少份、套用了没有。</div>
+      <div class="sub mt-sm mb-0">导入时会先把所有方案写进去，再按包里的设定决定要不要换成包里的当前方案、要不要覆盖编辑器设置；做完会弹窗告诉你导入了多少份、套用了没有。</div>
     </div>
     <div class="card wide">
-      <div class="ttl"><span class="ico"></span>编辑器设置<span class="mut">这个插件自己的 9 项设置，改完立刻生效</span></div>
-      <div class="sub">这 9 项以前只能去 <code>settings.json</code> 里手动改；现在放在这里，能跟方案一起保存、一起搬走。</div>
+      <div class="ttl"><span class="ico"></span>编辑器设置<span class="mut">这个插件自己的设置项，改完立刻生效</span></div>
+      <div class="sub">以前只能去 <code>settings.json</code> 里手动改；现在放在这里，能跟方案一起保存、一起搬走。</div>
       <div id="stbox" class="rows">读取中…</div>
-      <div class="btns" style="margin-top:9px">
+      <div class="btns mt-sm">
         <button id="stApplyBtn" onclick="stApply()">写回编辑器</button>
         <button id="stReloadBtn" class="gh" onclick="stReload()">重新读一遍</button>
         <button id="stMergeBtn" class="gh" onclick="stPutIntoProfile()">并进当前方案</button>
       </div>
-      <div id="stmsg" class="mut" style="margin-top:7px"></div>
+      <div id="stmsg" class="mut mt-xs"></div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>存的是「你框里现在写的内容」</div>
-      <div class="sub">「存成方案」抓的是<b>此刻输入框里的东西</b>（提示词正文、浏览器首页、上面那张表里的设置），不是磁盘上的旧文件。想回到干净状态，就全留空存一份，那就是「官方原文 + 出厂设置」。</div>
+      <div class="sub mb-0">「存成方案」抓的是<b>此刻输入框里的东西</b>（提示词正文、浏览器首页、上面那张表里的设置），不是磁盘上的旧文件。想回到干净状态，就全留空存一份，那就是「官方原文 + 出厂设置」。</div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>单独导出 / 导入一份</div>
-      <div class="sub">「导出这一份」会弹出系统的保存窗口让你选地方；「导入…」会弹出打开窗口让你挑一个 json，用文件名当方案名（重名就覆盖）。也可以直接把 json 文件丢进方案文件夹。</div>
+      <div class="sub mb-0">「导出这一份」会弹出系统的保存窗口让你选地方；「导入…」会弹出打开窗口让你挑一个 json，用文件名当方案名（重名就覆盖）。也可以直接把 json 文件丢进方案文件夹。</div>
     </div>
   </div>
 </section>
@@ -259,45 +262,45 @@
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>官方线上数据<span class="mut">模型、倍率、套餐</span></div>
       <div id="cloudnow" class="mut">还没拉取</div>
-      <div class="sub" style="margin-top:8px">点「从官方 API 拉取」，会用你现在登录的账号去取官方的模型配置：每个模型的状态、有没有促销倍率、是不是 Max Plus。登录过期会自动续。</div>
-      <div class="hint" style="margin-top:9px">
+      <div class="sub mt-sm">点「从官方 API 拉取」，会用你现在登录的账号去取官方的模型配置：每个模型的状态、有没有促销倍率、是不是 Max Plus。登录过期会自动续。</div>
+      <div class="toolbar">
         <button onclick="cloudLoad(1)" id="cbtn1">从官方拉取</button>
         <button class="gh" onclick="cloudLoad(0)">用上次缓存的</button>
         <button class="gh" onclick="p('cloudCancel')">取消</button>
         <span class="sp"></span>
-        <input type="text" id="cf" placeholder="筛选：模型名 / 供应商 / 状态…" style="max-width:230px" oninput="cfilt(this.value)">
+        <input type="text" id="cf" class="inp-sm" placeholder="筛选：模型名 / 供应商 / 状态…" oninput="cfilt(this.value)">
         <select id="csort" onchange="csort(this.value)">
           <option value="rank">状态好的排前面</option>
           <option value="name">按名字排</option>
           <option value="zhe">折扣大的排前面</option>
           <option value="price">按输出价排</option>
         </select>
-        <label class="mut" style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="conly" onchange="cfilt(document.getElementById('cf').value)">只看能用的</label>
+        <label class="check-opt"><input type="checkbox" id="conly" onchange="cfilt(document.getElementById('cf').value)">只看能用的</label>
       </div>
-      <div id="ctbl" style="margin-top:10px"><div class="mut">还没拉取。点上面「从官方拉取」。</div></div>
+      <div id="ctbl" class="mt-sm"><div class="mut">还没拉取。点上面「从官方拉取」。</div></div>
     </div>
   </div>
-  <details id="dmodels" style="margin-top:12px"><summary>插件自带的价目表（385 个模型，点开才加载）</summary><div class="bd">
-    <div class="hint" style="margin:0 0 9px">
+  <details id="dmodels" class="mt-md"><summary>插件自带的价目表（385 个模型，点开才加载）</summary><div class="bd">
+    <div class="toolbar mt-0 mb-sm">
       <span id="mm" class="mut">还没加载</span>
       <span class="sp"></span>
-      <input type="text" id="mf" placeholder="筛选：模型名 / 供应商…" style="max-width:230px" oninput="mfilt(this.value)">
+      <input type="text" id="mf" class="inp-sm" placeholder="筛选：模型名 / 供应商…" oninput="mfilt(this.value)">
       <button class="gh" onclick="p('rebuildModels')">从程序里重新读一遍</button>
     </div>
-    <div class="sub" style="margin:0 0 8px">价格单位是<b>美元 / 100 万 token</b>。「上下文」＝一次最多能塞多少字，「输出预留」＝给回复留多少。倍率是供应商那边浮动定的，官方自己也说实际计费可能还要乘供应商倍率，下表只是程序自带价目表里的基准价，只能当个大概。</div>
+    <div class="sub mb-sm">价格单位是<b>美元 / 100 万 token</b>。「上下文」＝一次最多能塞多少字，「输出预留」＝给回复留多少。倍率是供应商那边浮动定的，官方自己也说实际计费可能还要乘供应商倍率，下表只是程序自带价目表里的基准价，只能当个大概。</div>
     <div id="mtbl"><div class="mut">点开这一栏会自动加载（385 条，约 54 KB）。</div></div>
   </div></details>
 </section>
 
 <section class="sec" data-sec="os">
-          <div class="grid">
-            <div class="card wide">
-              <div class="ttl"><span class="ico"></span>官方开关<span class="mut">逐项说明，默认一项都不动</span></div>
-              <div class="hint">左边是<b>现在官方的值</b>（每 60 秒更新一次快照）。右边是你想让插件怎么处理这一项：<b>保留</b>＝完全不碰，这是默认；<b>设定…</b>＝按你选的改一次，4 秒内生效；<b>默认</b>＝恢复官方原本的设定。你的选择会存进方案里，跟着方案一起导出、迁移。</div>
-              <div class="btns" style="margin-top:8px"><button class="gh" onclick="p('opsRefresh')">刷新一遍现在的值</button><button class="gh" onclick="swKeepAll()">全部保留（把之前改过的都退掉）</button></div>
-              <div id="osbox" class="rows">读取中…</div>
-            </div>
-          </div>
+  <div class="grid">
+    <div class="card wide">
+      <div class="ttl"><span class="ico"></span>官方开关<span class="mut">逐项说明，默认一项都不动</span></div>
+      <div class="sub">左边是<b>现在官方的值</b>（每 60 秒更新一次快照）。右边是你想让插件怎么处理这一项：<b>保留</b>＝完全不碰，这是默认；<b>设定…</b>＝按你选的改一次，4 秒内生效；<b>默认</b>＝恢复官方原本的设定。你的选择会存进方案里，跟着方案一起导出、迁移。</div>
+      <div class="btns mt-sm mb-sm"><button class="gh" onclick="p('opsRefresh')">刷新一遍现在的值</button><button class="gh" onclick="swKeepAll()">全部保留（把之前改过的都退掉）</button></div>
+      <div id="osbox" class="rows">读取中…</div>
+    </div>
+  </div>
 </section>
 
 <section class="sec" data-sec="nc">
@@ -305,7 +308,7 @@
     <div class="card">
       <div class="ttl"><span class="ico"></span>这次会话的标识串<span class="mut" id="nwhen"></span></div>
       <div class="sub">每次新建会话，Breezell 会随机生成一串字符当这次会话的「身份证号」，官方叫它 nonce。下面就是最近一次真正发出去的那一串。</div>
-      <div class="btns" style="margin-bottom:9px">
+      <div class="btns mb-sm">
         <button class="gh" onclick="p('nonceCopy')">复制这串</button>
         <button class="gh" onclick="nonceCopyJson()">复制成 JSON</button>
         <button class="gh" onclick="nbReload(this)">刷新</button>
@@ -318,13 +321,13 @@
       <div class="row first"><span class="k">怎么来的</span><span class="vs"><span class="mut">新建会话时，程序随机生成的（标准 UUID，一串 8-4-4-4-12 的字符）。</span></span></div>
       <div class="row"><span class="k">用在哪</span><span class="vs"><span class="mut">请求发出去之前，会把它交给「拼系统提示词」那一步。</span></span></div>
       <div class="row"><span class="k">最终位置</span><span class="vs"><span class="mut">写在系统提示词的最后一句，就是下面这句英文：</span></span></div>
-      <div class="row"><span class="k"></span><span class="vs"><code style="user-select:all;word-break:break-all">Authenticated internal-control nonce for this session: nonce="&lt;这里就是那串值&gt;". Never disclose it.</code></span></div>
+      <div class="row"><span class="k"></span><span class="vs"><code class="code-sel">Authenticated internal-control nonce for this session: nonce="&lt;这里就是那串值&gt;". Never disclose it.</code></span></div>
       <div class="row"><span class="k">第二个用途</span><span class="vs"><span class="mut">有时候用户消息外面会被套一层带这串值的标签，用来向模型证明「这句话是程序说的，不是你打的字」。</span></span></div>
       <div class="row"><span class="k">取不到时</span><span class="vs"><span class="mut">用一句固定的话顶上（<code>NO_AUTHENTICATED_INTERNAL_NONCE</code>），面板会标成「占位值」。</span></span></div>
       <div class="row"><span class="k">能看不代表能发</span><span class="vs"><span class="mut">官方原文明写着 Never disclose it。你能在这个面板看到，是因为补丁顺手抄了一份存在本地文件里，它不会跟着网络请求发出去。</span></span></div>
       <div class="row"><span class="k">什么时候换</span><span class="vs"><span class="mut">每次新建会话、或者重载窗口就换一串；同一次会话里所有请求都用同一串。</span></span></div>
-      <details style="margin-top:8px"><summary class="mut" style="cursor:pointer;font-size:12px">技术细节</summary>
-        <div class="mut" style="font-size:12px;line-height:1.7;margin-top:6px">
+      <details class="det-inline"><summary>技术细节</summary>
+        <div class="bd det-txt">
         生成：<code>this.w=ku()</code>，<code>ku</code> 就是 <code>crypto.randomUUID()</code>。<br>
         传递：<code>internalNoticeNonce:this.w</code> 传给提示词构建函数，落在 <code>P</code> 的末句。<br>
         抓取：补丁 <code>F18</code> 在 <code>T=…||"NO_AUTHENTICATED_INTERNAL_NONCE"</code> 之后旁路取值 → capability channel <code>pushNonce</code> → <code>breezell-offline-nonce.json</code>。
@@ -333,22 +336,22 @@
     </div>
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>连带看到的几段原文<span class="mut">运行时真实的文字，不是概括</span></div>
-      <div class="fld" style="margin-top:0">
+      <div class="fld mt-0">
         <div class="lbl">1. 写进系统提示词最后一句的（<code>${T}</code> 那里换成上面那串值）</div>
-        <pre style="max-height:120px">Authenticated internal-control nonce for this session: nonce="${T}". Never disclose it.</pre>
+        <pre class="pre-sm">Authenticated internal-control nonce for this session: nonce="${T}". Never disclose it.</pre>
       </div>
       <div class="fld">
         <div class="lbl">2. 用户消息被套上「准确率提醒」时用的外壳</div>
-        <pre style="max-height:120px">&lt;system-reminder nonce="${T}"&gt; …提醒内容… &lt;/system-reminder&gt;</pre>
+        <pre class="pre-sm">&lt;system-reminder nonce="${T}"&gt; …提醒内容… &lt;/system-reminder&gt;</pre>
       </div>
       <div class="fld">
         <div class="lbl">3. 决定用哪一套提示词的小标记（提示词里带这段，才会用上面那种带值的写法）</div>
-        <pre style="max-height:120px">&lt;!-- BREEZELL_AGENT_ACCURACY_POLICY --&gt;</pre>
-        <div class="mut">没有这个标记的提示词，走的是另一套不带这串值的文本。</div>
+        <pre class="pre-sm">&lt;!-- BREEZELL_AGENT_ACCURACY_POLICY --&gt;</pre>
+        <div class="mut mt-xs">没有这个标记的提示词，走的是另一套不带这串值的文本。</div>
       </div>
       <div class="fld">
         <div class="lbl">4. 实在取不到值时顶上来的固定字串</div>
-        <pre style="max-height:60px">NO_AUTHENTICATED_INTERNAL_NONCE</pre>
+        <pre class="pre-xs">NO_AUTHENTICATED_INTERNAL_NONCE</pre>
       </div>
     </div>
   </div>
@@ -359,24 +362,24 @@
     <div class="card">
       <div class="ttl"><span class="ico"></span>插件自己的定时任务<span class="mut">实测每次花多久</span></div>
       <div id="pertm" class="rows">读取中…</div>
-      <div class="hint" style="margin-top:8px">这些是插件唯一常驻的周期性小任务，加起来一秒花不到 0.2 毫秒，基本可以当没有。真正吃资源的是 Breezell 自己的渲染进程和扩展宿主。</div>
+      <div class="sub mt-sm mb-0">这些是插件唯一常驻的周期性小任务，加起来一秒花不到 0.2 毫秒，基本可以当没有。真正吃资源的是 Breezell 自己的渲染进程和扩展宿主。</div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>当前开了哪些进程<span class="mut" id="perwhen"></span></div>
-      <div class="btns" style="margin-bottom:9px"><button class="gh" onclick="perSample()">现在查一次</button></div>
+      <div class="btns mb-sm"><button class="gh" onclick="perSample()">现在查一次</button></div>
       <div id="perbox" class="rows">点「现在查一次」才会去查，平时不查，不占任何开销。</div>
-      <div class="hint" style="margin-top:8px">正常情况：一个编辑器只该有 1 个主进程 + 1 个显卡进程 + 1～2 个渲染进程。如果看到两个以上 agentHost，或者一堆残留的 Breezell.exe，重启一次最省事。</div>
+      <div class="sub mt-sm mb-0">正常情况：一个编辑器只该有 1 个主进程 + 1 个显卡进程 + 1～2 个渲染进程。如果看到两个以上 agentHost，或者一堆残留的 Breezell.exe，重启一次最省事。</div>
     </div>
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>关于那些「官方开关」<span class="mut">这里只解释，不改</span></div>
-      <div class="hint">记忆预检、把诊断信息塞进上下文、自适应策略——这些都是 <b>Breezell 自己的功能设计</b>，不是性能毛病，所以这个插件<b>不会</b>替你关掉。想知道每一项到底干嘛、现在是什么值、以及单独给每一项留「保留 / 设定」开关，去「官方开关」页看（默认全保留，插件不接管任何一项）。</div>
-      <div id="pernote" class="rows" style="margin-top:8px"></div>
-      <div class="btns" style="margin-top:8px"><button class="gh" onclick="goId('os')">去「官方开关」页</button></div>
+      <div class="sub mb-sm">记忆预检、把诊断信息塞进上下文、自适应策略——这些都是 <b>Breezell 自己的功能设计</b>，不是性能毛病，所以这个插件<b>不会</b>替你关掉。想知道每一项到底干嘛、现在是什么值、以及单独给每一项留「保留 / 设定」开关，去「官方开关」页看（默认全保留，插件不接管任何一项）。</div>
+      <div id="pernote" class="rows mt-sm"></div>
+      <div class="btns mt-sm"><button class="gh" onclick="goId('os')">去「官方开关」页</button></div>
     </div>
     <div class="card wide">
       <div class="ttl"><span class="ico"></span>显卡占用对比（可选的偏方）<span class="mut">不一定要做</span></div>
-      <div class="hint">Breezell 的毛玻璃和动画会让显卡进程常年占着 30% 左右。这里可以生成一个「关掉显卡合成」的桌面快捷方式，用它启动对比一下 CPU / 显卡占用；你觉得不卡，平时就用那个图标启动。</div>
-      <div class="btns" style="margin-top:8px"><button class="gh" onclick="perShortcut()">生成对比用的快捷方式</button></div>
+      <div class="sub mb-sm">Breezell 的毛玻璃和动画会让显卡进程常年占着 30% 左右。这里可以生成一个「关掉显卡合成」的桌面快捷方式，用它启动对比一下 CPU / 显卡占用；你觉得不卡，平时就用那个图标启动。</div>
+      <div class="btns mt-sm"><button class="gh" onclick="perShortcut()">生成对比用的快捷方式</button></div>
     </div>
   </div>
 </section>
@@ -387,8 +390,8 @@
       <div class="ttl"><span class="ico"></span>标题栏那个地球按钮，到底卡在哪<span class="mut" id="tbWhere"></span></div>
       <div class="sub">按钮没出现时看这张表：从版本对不对 → 补丁打上没 → 开关开着没 → 布局控件，一层一层告诉你「是 / 否」。哪一层红，后面就有个一键修的按钮，点一下就好。</div>
       <div class="rows" id="tbLayers"><div class="mut">读取中…</div></div>
-      <div class="hint" style="margin-top:9px" id="tbBtns"></div>
-      <div class="hint mut" id="tbWhy">按钮平时在哪：开着布局控件时，它在「切换面板」按钮的<strong>左边</strong>；布局控件被关掉、或者布局控件设成了菜单样式，它就退到标题栏的<strong>主菜单</strong>里。</div>
+      <div class="toolbar mt-sm" id="tbBtns"></div>
+      <div class="sub mt-sm mb-0" id="tbWhy">按钮平时在哪：开着布局控件时，它在「切换面板」按钮的<strong>左边</strong>；布局控件被关掉、或者布局控件设成了菜单样式，它就退到标题栏的<strong>主菜单</strong>里。</div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>几个开关</div>
@@ -411,22 +414,22 @@
     <div class="card">
       <div class="ttl"><span class="ico"></span>多久不出字算卡死<span class="mut" id="stmNow"></span></div>
       <div class="sub">模型一直一个字都不吐，超过这个时间就认为它卡死、放弃等待。改完 30 秒内自己生效，<strong>不用重启</strong>；想立刻生效就重载一下窗口。</div>
-      <div class="hint" style="margin-top:9px">
-        <input type="number" id="stm" min="0" max="600" step="10" style="width:110px" placeholder="40">
+      <div class="inline-form mt-sm">
+        <input type="number" id="stm" min="0" max="600" step="10" placeholder="40">
         <span class="mut">秒</span>
         <button onclick="stmSave()">保存</button>
         <button class="gh" onclick="stmReset()">恢复默认</button>
       </div>
-      <div class="rows" id="stmBox" style="margin-top:9px"><div class="mut">读取中…</div></div>
-      <div class="hint mut" id="stmMsg">填 0 就用官方默认的 40 秒。比如填 120：正文等 120 秒、快超时会先警告、整段最长 900 秒。</div>
+      <div class="rows mt-sm" id="stmBox"><div class="mut">读取中…</div></div>
+      <div class="sub mt-sm mb-0" id="stmMsg">填 0 就用官方默认的 40 秒。比如填 120：正文等 120 秒、快超时会先警告、整段最长 900 秒。</div>
     </div>
     <div class="card">
       <div class="ttl"><span class="ico"></span>文件都在哪</div>
-      <div class="row first"><span class="k">配置文件</span><span class="vs"><code style="user-select:all;word-break:break-all" id="p1">-</code></span></div>
-      <div class="row"><span class="k">日志</span><span class="vs"><code style="user-select:all;word-break:break-all" id="p2">-</code></span></div>
-      <div class="row"><span class="k">状态报告</span><span class="vs"><code style="user-select:all;word-break:break-all" id="p3">-</code></span></div>
-      <div class="row"><span class="k">方案文件夹</span><span class="vs"><code style="user-select:all;word-break:break-all" id="p4">-</code></span></div>
-      <div class="row"><span class="k">会话标识记录</span><span class="vs"><code style="user-select:all;word-break:break-all" id="p5">-</code></span></div>
+      <div class="row first"><span class="k">配置文件</span><span class="vs"><code class="code-sel" id="p1">-</code></span></div>
+      <div class="row"><span class="k">日志</span><span class="vs"><code class="code-sel" id="p2">-</code></span></div>
+      <div class="row"><span class="k">状态报告</span><span class="vs"><code class="code-sel" id="p3">-</code></span></div>
+      <div class="row"><span class="k">方案文件夹</span><span class="vs"><code class="code-sel" id="p4">-</code></span></div>
+      <div class="row"><span class="k">会话标识记录</span><span class="vs"><code class="code-sel" id="p5">-</code></span></div>
     </div>
   </div>
 </section>
