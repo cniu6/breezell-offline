@@ -763,10 +763,10 @@ function perRender(m) {
       + '<span class="chip g">' + esc(x.period) + '</span> <span class="mut">' + esc(x.cost)
       + ' · ' + esc(x.note) + '</span></span></div>';
   }
-  h += '<div class="row"><span class="k">断网重试保护</span><span class="vs"><span class="chip g">已开启</span>'
-    + '<span class="mut">同一个网址连续失败后会自动往后等：5 秒 → 10 秒 → … 最长 10 分钟。等待期间一个请求都不发，所以断网了也不会疯狂重试</span></span></div>';
-  h += '<div class="row"><span class="k">请求排队（防卡死）</span><span class="vs"><span class="chip g">已开启</span>'
-    + '<span class="mut">同时最多 6 个请求，多出来的排队而不是一起冲；一模一样的查询只发一次、结果共用；单个请求 20 秒没结果就直接断开，排太久的也会被丢掉，不会越堆越卡</span></span></div>';
+  h += '<div class="row"><span class="k">断网重试保护</span><span class="vs"><span class="chip g">已开启 (v2)</span>'
+    + '<span class="mut">同一个外网网址连续失败后指数退避（5 秒 → 10 分钟），成功即清零；豁免本机回环（localhost / 127.0.0.1 / ::1）和用户手动取消（AbortError）</span></span></div>';
+  h += '<div class="row"><span class="k">请求排队（防卡死）</span><span class="vs"><span class="chip g">已开启 (v3)</span>'
+    + '<span class="mut">外网最多 6 并发；相同 GET/HEAD 合并并克隆 Response；仅 GET/HEAD 加 20 秒超时（不中断慢 POST 流式响应，本机回环直通）</span></span></div>';
   h += '<div class="row"><span class="k">请求追踪</span><span class="vs"><span class="chip g">可查</span>'
     + '<span class="mut">按 F12 打开控制台，敲 <code>BreezellOffline.netReport()</code> 就能看到哪些网址被挡、失败了几次、还有多久解除；敲 <code>BreezellOffline.netReset()</code> 立刻清零。排队统计在 <code>__bzlQReport()</code></span></span></div>';
   h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 应用市场 6 小时 · 插件自检和热更新 已关（联网任务下限 10 分钟；本地窗口心跳 presence.beat 保持 15 秒）</span></span></div>';

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 3.6.22 — 2026-12-30
+- **适配官方热更新 `1.4.779`**：`patchCli plan` 对比 `1.4.777` 共 70 项 **0 差异**；`1.4.779` 为全新解压目录，首次应用 `F34-periodic-floor` 已完整保留 `if(this.disposed||i.token?.isCancellationRequested)return O.None;` 前置守卫；`BREEZELL_SUPPORTED` 升至 `1.4.779` 并加入 `BREEZELL_SUPPORTED_LIST`（共 10 个实测版本）。
+- **修复 `B5-net-guard` / `BRIDGE.netGuard` 3 处隐患（`v2`）**：
+  - 豁免本机回环地址（`localhost` / `127.0.0.1` / `[::1]` / `::1` / `0.0.0.0`），断网模式下也不误拦本地模型/MCP；
+  - 忽略 `AbortError` 及内部 `bzl-offline:net-*` 错误，避免用户手动停止回复触发指数退避；
+  - 成功响应即清零 `r.f = 0; r.until = 0`（旧版累计失败 7 次后永久退避 10 分钟）；
+  - 新增 `B5b-bridge-netguard-v2`，让旧桥 `netGuard` 在 `g.__bzlNetGuard === 2` 时退让，消除双层包裹。
+- **修复 `B6-net-queue` 2 处隐患（`v3`）**：
+  - 回环地址直通，不受 `navigator.onLine`、并发上限与超时限制；
+  - 并发合并 `GET`/`HEAD` 返回 `r.clone()`（修共用 `Response` 导致的 `body stream already read`）；仅对幂等 `GET`/`HEAD` 施加 20 秒 `AbortController` 超时，避免强制打断慢 `POST` 流式响应。
+- **消除 `ui.setState("offline")` 警告刷屏（`src/extension.js`）**：纯 `frame` 页无 `blocks` 时跳过 `api.setState`，清理 `renderer.log` 的 `no block of space "offline"` 警告。
+- **验证与产物**：VM 行为单测通过；`_test_offline_3619.js` **10/10 PASS**；五根（1.4.7 / 1.4.771 / 1.4.773 / 1.4.777 / 1.4.779）`doctor` 全绿 `OK core=7/7 bridgeVer=3.6.22 checksum OK`；`breezell-offline-3.6.22.vsix` **235,979 B** / 22 entries / sha256 `ba6ee379ceda2d05aa52ccd7779ad65604b68ac797b4c35ac63211f86f34245b`；`sync-repo.js --all --check` **0 差异**。
+
 ## 3.6.21 — 2026-12-30
 - **修复多窗口连接报「The project's window did not come up.」**：
   - 根因：`F34-periodic-floor` 原先只豁免 `hiddenWindow|storage\.|memory\.|memoryRelease`，把纯本地的跨窗心跳 `presence.beat`（原 `15s`，过期阈值 `XNe` = `75s`）也误钳成了 `10 分钟`（`600,000ms`）；已打开的项目窗口（如 `baocode`）在启动 75 秒后心跳即过期并被 `getPresenceMap()` 过滤为「已关闭」（实测 `state.vscdb` 中 `breezell.projects.presence/2` 年龄达 `132.8s`），导致 `Agents` 调用 `openUnseen()` 重开/等待 `90s` 超时。

@@ -2,8 +2,8 @@
 
 面向 Breezell 编辑器（基于 VS Code / Electron 分支）的**本地补丁与工作台扩展**。它不做"改一版就废"的偏移量硬编码，而是用**锚点 + 形状容错正则**在多个运行时根上打补丁，官方换版本时只需要重新对锚点。
 
-> 当前适配：**Breezell 1.4.777（热更新，安装基线 1.4.7 同为实测支持；同代兼容区间 1.4.753–1.4.799；超出区间的未来新版支持锚点自适应 + `doctor` 体检判定）**
-> 扩展版本：**3.6.21** ｜ 补丁定义：**68 条**（主进程 13 · 界面 50 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
+> 当前适配：**Breezell 1.4.779（热更新，安装基线 1.4.7 同为实测支持；同代兼容区间 1.4.753–1.4.799；超出区间的未来新版支持锚点自适应 + `doctor` 体检判定）**
+> 扩展版本：**3.6.22** ｜ 补丁定义：**69 条**（主进程 13 · 界面 51 · product 1 · agentHost 4） ｜ 默认解锁全部 8 个内置模式：Chat / Agent / Plan / Analyze / Entanglement / Teams / DarkSelene / Myth
 > ｜ 3.6.8 修掉 3.6.6 引入的 `Cannot access 'F' before initialization`（nonce 注入在 1.4.753 里读了稍后才初始化的 `let F`，导致每次拼系统提示词必炸、记忆召回直接报错）；旧注入块会被 `F18` 自动原地换新，不需要手改运行时。
 > ｜ 3.6.9：适配 1.4.756 热更新（F34 周期下限/F18 nonce/F35 门控等锚点原样命中，实测记忆召回正常）；支持版本列表改为 1.4.753/1.4.756，换版后需用新 CLI 再跑一次 apply 以对齐桥内版本号。
 > ｜ 3.6.10：适配 1.4.757 热更新（锚点结果与 756 一致，F34 周期下限全 job 10 分钟、非登录门控解锁）；支持版本列表扩到 1.4.753/1.4.756/1.4.757。
@@ -18,6 +18,7 @@
 > ｜ 3.6.19：全面精简（删除 `extension.js` 旧内嵌页面 `maybeIdle`/`panelHtml` 与 `app.js` 废弃热更新 DOM 代码，净删 1,779 行、VSIX 体积 -34.8 KB）；批量修复 6 处未定义/空引用（`mc`/`pmc`/`cmc`/`saveCfg mc`/`runSetSystemPrompt context`/`officialMemLeft CLOUD_CACHE`）、7 处 `spacePost` 双发与记忆标签 `undefined`；优化仅与 `BZL 破甲` 协同运行时的 `#cb` 为极简青绿可折叠条；统一 Breezell Box 视觉风格，修复 `console.html` `.card` 嵌套 `.card` bug 并清零内联样式。
 > ｜ 3.6.20：修复切空间时控制台卡加载态（`onDidClose` 误删新宿主、`handlePanelMsg` 忽略 `__breezellSurfaceReady`、`app.js` 增加 `reload` 重试）；`versioncheck.js` 将 `gcore.jsdelivr.net` 置顶并移除 `ghfast.top`（自动检测 ~1.7s）；`PLAINGROUP` 补齐 `net/unlock` 中文标签，固定 `#vcbox .row .k` 单行不折行。
 > ｜ 3.6.21：修复多窗口报「The project's window did not come up.」：`F34-periodic-floor` 豁免纯本地跨窗心跳 `presence.beat`（TTL 75s）及本地回收任务（`agentTerminals` / `closedFileModels` / `browser.agentTabs` / `chat.conversations`），联网轮询仍保持 ≥10 分钟，并支持原地升级旧注入；状态文案改为 `floor=NET`、`presence=15s`。
+> ｜ 3.6.22：适配 `1.4.779`（`plan` 差集 0 差异，保留 `register()` 前置 `disposed` 守卫）；升级 `B5-net-guard` v2（豁免回环地址、忽略 `AbortError`、成功清零退避、`B5b` 消除双层包裹）与 `B6-net-queue` v3（回环直通、合并请求 `clone()`、仅 `GET/HEAD` 加 20s 超时）；纯 `frame` 页跳过 `ui.setState` 消除警告刷屏。
 >
 > 控制台已完整迁入 **自写的 Breezell Box 空间 frame**（`pages/console.html`，10 页签完整面板）：在 Box 顶部空间切换器选择「离线补丁控制台」进入，**这是唯一入口**——侧栏、Ctrl+J 面板区、状态栏、VS Code 编辑器页签等其余入口已全部移除，不再依赖官方原生 blocks 内容。
 

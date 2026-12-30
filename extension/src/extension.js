@@ -919,9 +919,22 @@ function spacePost(msg) {
   }
   return sent;
 }
+var _spaceHasBlocks = null;
 function setBreezellSpaceState(st) {
   var api = vscode.breezell && vscode.breezell.ui;
   if (!api || !api.setState) return;
+  if (_spaceHasBlocks === null) {
+    _spaceHasBlocks = false;
+    try {
+      var sp = (((JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).contributes || {}).breezell || {}).ui || {}).spaces || [];
+      for (var si = 0; si < sp.length; si++) {
+        if (sp[si] && sp[si].id === "offline") {
+          _spaceHasBlocks = (sp[si].pages || []).some(function (pg) { return Array.isArray(pg.blocks) && pg.blocks.length > 0; });
+        }
+      }
+    } catch (e) {}
+  }
+  if (!_spaceHasBlocks) return;
   var rows = (st && st.rows) || [];
   var okRows = rows.filter(function (r) { return r.ok; }).length;
   var pct = rows.length ? Math.round(okRows * 100 / rows.length) : 0;
