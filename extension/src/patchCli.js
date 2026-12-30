@@ -76,7 +76,7 @@ function main() {
       }
       report.targets.push({ label: t.label, root: t.root, breezell: bver, supportTier: tier, verdict: verdict, bridgeVersion: bridgeVer, core: core, advice: adv });
       lines.push("  breezell    " + bver + "  tier=" + tier);
-      lines.push("  verdict     " + verdict + "  core=" + core.pass + "/" + core.total + (core.periodicFloor ? " floor=ALL" : "") + "  bridgeVer=" + (bridgeVer || "?"));
+      lines.push("  verdict     " + verdict + "  core=" + core.pass + "/" + core.total + (core.periodicFloor ? " floor=NET" : "") + "  bridgeVer=" + (bridgeVer || "?"));
       lines.push("  checksum    " + (st.state.checksum && st.state.checksum.match ? "OK" : "MISMATCH"));
       lines.push("  unlock      capsGate=" + (st.state.workbench.gateAll ? "ALLOWED" : "gated") + " modeLock=" + (st.state.workbench.unlockAll ? "OFF" : "on") + " signinReq=" + (st.state.workbench.signinOff ? "OFF" : "on"));
       lines.push("  compat      " + d.compat);

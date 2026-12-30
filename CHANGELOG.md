@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 3.6.21 — 2026-12-30
+- **修复多窗口连接报「The project's window did not come up.」**：
+  - 根因：`F34-periodic-floor` 原先只豁免 `hiddenWindow|storage\.|memory\.|memoryRelease`，把纯本地的跨窗心跳 `presence.beat`（原 `15s`，过期阈值 `XNe` = `75s`）也误钳成了 `10 分钟`（`600,000ms`）；已打开的项目窗口（如 `baocode`）在启动 75 秒后心跳即过期并被 `getPresenceMap()` 过滤为「已关闭」（实测 `state.vscdb` 中 `breezell.projects.presence/2` 年龄达 `132.8s`），导致 `Agents` 调用 `openUnseen()` 重开/等待 `90s` 超时。
+  - 修复（`src/appPatcher.js`）：`F34-periodic-floor` 豁免纯本地心跳与本地回收任务（`presence\.`、`agentTerminals`、`closedFileModels`、`browser\.agentTabs`、`chat\.conversations`），联网轮询（`accountPool.autoTest`、`metrics.alive`、`plugins.market`、`oauth.signIns`、`devTools.gate`、`rooms.*` 等）仍保持 `10 分钟` 下限；补齐 `PERIODIC_FLOOR_OLD_RE` 原地无损升级旧注入（不破坏 `breezell-purge` 标记），并修正 `PERIODIC_ANCHOR_RE` 捕获组 `v: [m[1], m[2] || ""]` 防止新版本丢失 `if(this.disposed||...)return ...;` 前置守卫。
+  - 状态展示（`src/appPatcher.js`、`src/patchCli.js`、`pages/app.js`）：`floor=ALL` 改为 `floor=NET`，`presence=10m` 改为 `presence=15s`（`本地窗口心跳：15 秒（防失联）` 绿标），同步更新性能页文案。
+- **验证与产物**：`tools/_test_offline_3619.js` 新增本地任务豁免与联网任务仍被钳制的正则断言，**10/10 PASS**；四根（1.4.7 / 1.4.777 / 1.4.771 / 1.4.773）`patchCli apply` 原地升级完成（`SUMMARY changed=8 errors=0`），`doctor` 全绿 `OK core=7/7 bridgeVer=3.6.21`；`breezell-offline-3.6.21.vsix` **235,117 B** / 22 entries / sha256 `f3a06411c185bb697b872b881146e8b83f2adb10e144896c43b2c632fb18fe30`；`sync-repo.js --all --check` **0 差异**。重启 Breezell 或重载窗口后生效。
+
 ## 3.6.20 — 2026-12-29
 - **修复 `[Image #4]` 切换空间时控制台卡在加载态（`v-` / `适配 -` / `检查中` / `正在检测…`）**：
   - 根因 1（`src/extension.js`）：`registerBreezellSpaces()` 的 `onDidClose` 未判断宿主引用身份就盲删 `spaceHosts[id]`，快速切空间时旧 surface 的关闭回调会误删刚打开的新 surface 宿主，导致后续消息全数丢失；改为 `if (spaceHosts[id] === host) { delete spaceHosts[id]; }`。

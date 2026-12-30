@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.20";
+const VERSION = "3.6.21";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
 const BREEZELL_SUPPORTED = "1.4.777";
 /* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */
@@ -370,12 +370,15 @@ const NETGUARD = '/*bzl-offline:net-guard-standalone*/(function(){try{var g=glob
 /* 并发闸门 v2：同一 GET/HEAD 请求合并 + 同时最多 6 个 + 20s 超时/排队超时直接断（防卡死） */
 const NETQUEUE = '/*bzl-offline:net-queue-v2*/(function(){try{var g=globalThis;if(g.__bzlNetQueue)return;g.__bzlNetQueue=!0;var OF=g.fetch;if(typeof OF!=="function")return;var Q={cap:6,cur:0,peak:0,q:[],merged:0,timeouts:0,busy:0,blocked:0,calls:0},IF={};function kick(){while(Q.cur<Q.cap&&Q.q.length){var j=Q.q.shift();if(!j)continue;if(j.dead){Q.busy++;try{j.fail(new Error("bzl-offline:net-busy"))}catch(e){}continue}j.start()}}function call(u,o){Q.cur++;if(Q.cur>Q.peak)Q.peak=Q.cur;var p=OF.call(g,u,o);var fin=function(){Q.cur--;kick()};p.then(fin,fin);return p}g.__bzlQ=Q;g.__bzlQReport=function(){return{cap:Q.cap,cur:Q.cur,peak:Q.peak,queue:Q.q.length,merged:Q.merged,timeouts:Q.timeouts,busy:Q.busy,blocked:Q.blocked,calls:Q.calls}};g.fetch=function(u,o){try{Q.calls++;if(typeof navigator!=="undefined"&&navigator&&navigator.onLine===!1){Q.blocked++;return Promise.reject(new Error("bzl-offline:net-offline"))}var oo=o||{},url=String(u&&u.url?u.url:u||""),me=String(oo.method||"GET").toUpperCase(),idem=(me==="GET"||me==="HEAD"),k=idem?(me+"|"+url):null;if(k&&IF[k]){Q.merged++;return IF[k]}var ac=null,given=oo.signal;if(!given&&typeof AbortController==="function"){ac=new AbortController();oo=Object.assign({},oo,{signal:ac.signal})}var done=!1,p=new Promise(function(res,rej){var tm=null,qt=null;function settle(fn,v){if(done)return;done=!0;if(tm)clearTimeout(tm);if(qt)clearTimeout(qt);if(k)delete IF[k];fn(v)}var j={dead:!1,started:!1,fail:function(e){settle(rej,e)},start:function(){if(done)return;j.started=!0;try{var r=call(u,oo);r.then(function(v){settle(res,v)},function(e){settle(rej,e)})}catch(e){settle(rej,e)}}};if(ac){tm=setTimeout(function(){Q.timeouts++;j.dead=!0;try{ac.abort()}catch(e){}settle(rej,new Error("bzl-offline:net-timeout"))},2e4)}if(Q.cur<Q.cap){j.start()}else{Q.q.push(j);qt=setTimeout(function(){if(done||j.started)return;j.dead=!0;Q.busy++;settle(rej,new Error("bzl-offline:net-busy"))},2e4)}});if(k)IF[k]=p;return p}catch(e){return OF.apply(this,arguments)}}}catch(e){}})();';
 
-/* 周期任务统一下限：1.4.753 起所有轮询走 breezellPeriodicWorkService.register，单点钳到 10 分钟 */
+/* 周期任务统一下限：1.4.753 起所有轮询走 breezellPeriodicWorkService.register，仅钳制联网轮询到 10 分钟；
+ * 3.6.21 豁免纯本地跨窗心跳 presence.*（TTL 75s，被钳到 10m 会让已开窗口被判失联、报 "The project's window did not come up."）及本地回收任务。 */
+const PERIODIC_ALLOW = "hiddenWindow|presence\\.|storage\\.|memory\\.|memoryRelease|agentTerminals|closedFileModels|browser\\.agentTabs|chat\\.conversations";
 const PERIODIC_ANCHOR = 'register(i){if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
-const PERIODIC_FLOOR = 'register(i){i=Object.assign({},i);try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(i.id)))i.everyMs=Math.max(i.everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
-const PERIODIC_FLOOR_DONE_RE = /register\((\w+)\)\{\1=Object\.assign\(\{\},\1\);[^}]{0,200}bzl-offline:periodic-floor/;
+const PERIODIC_FLOOR = 'register(i){i=Object.assign({},i);try{if(!/^(' + PERIODIC_ALLOW + ')/.test(String(i.id)))i.everyMs=Math.max(i.everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(i.everyMs>0))throw new Error(`Periodic job ${i.id}: everyMs must be above 0`);';
+const PERIODIC_FLOOR_DONE_RE = /register\((\w+)\)\{(?:if\(this\.disposed(?:\|\|[^;]{0,80})?return [^;]+;)?\1=Object\.assign\(\{\},\1\);try\{if\(!\/\^\([^)]*presence\\\.[^)]*\)\/\.test\(String\(\1\.id\)\)\)\1\.everyMs=Math.max\(\1\.everyMs\|\|0,6e5\);\/\*bzl-offline:periodic-floor\*\/\}catch\(_pf\)\{\}/;
+const PERIODIC_FLOOR_OLD_RE = /register\((\w+)\)\{(if\(this\.disposed(?:\|\|[^;]{0,80})?return [^;]+;)?\1=Object\.assign\(\{\},\1\);try\{if\(!\/\^\([^)]*\)\/\.test\(String\(\1\.id\)\)\)\1\.everyMs=Math\.max\(\1\.everyMs\|\|0,6e5\);\/\*bzl-offline:periodic-floor\*\/\}catch\(_pf\)\{\}if\(!\(\1\.everyMs>0\)\)throw new Error\(`Periodic job \$\{\1\.id\}: everyMs must be above 0`\);/;
 /* 各版本压缩器给 register 的形参名/前置条件不同（753/765 = i，752 = o，771 = if(this.disposed||...)），
- * 用正则抓形参并容忍可选前置条件；render 原样拼回前置语句，只把 everyMs 钳到 10 分钟。 */
+ * 用正则抓形参并容忍可选前置条件；render 原样拼回前置语句，只把联网任务 everyMs 钳到 10 分钟。 */
 const PERIODIC_ANCHOR_RE = /register\((\w+)\)\{(if\(this\.disposed(?:\|\|[^;]{0,80})?return [^;]+;)?if\(!\(\1\.everyMs>0\)\)throw new Error\(`Periodic job \$\{\1\.id\}: everyMs must be above 0`\);/;
 
 /* 默认解锁：1.4.753 的能力门控全走 capabilityService._gate(e)，短路成 allowed 即全部功能放开 */
@@ -621,14 +624,17 @@ function patchesWorkbench() {
       validate: function (t) { return PRES_POLL_RE.test(t); },
       find: function (s) { var m = PRES_POLL_RE.exec(s); if (!m) return null; var v = /this\.(\w+)\(/.exec(m[0]); return { start: m.index, end: m.index + m[0].length, v: v ? v[1] : "u" }; },
       render: function (rep, loc) { return "setInterval(()=>this." + loc.v + "(),3e4)"; } }
-    ,{ id: "F34-periodic-floor", desc: "所有周期任务最低 10 分钟（1.4.753 统一 register 单点钳制）",
+    ,{ id: "F34-periodic-floor", desc: "联网周期任务最低 10 分钟（豁免本地 presence.beat 心跳与回收任务）",
       replacement: PERIODIC_FLOOR, doneRe: PERIODIC_FLOOR_DONE_RE,
-      validate: function (t) { return PERIODIC_ANCHOR_RE.test(t); },
-      find: function (s) { var m = PERIODIC_ANCHOR_RE.exec(s); return m ? { start: m.index, end: m.index + m[0].length, v: [m[1]] } : null; },
+      validate: function (t) { return PERIODIC_ANCHOR_RE.test(t) || PERIODIC_FLOOR_OLD_RE.test(t); },
+      find: function (s) {
+        var m = PERIODIC_ANCHOR_RE.exec(s) || PERIODIC_FLOOR_OLD_RE.exec(s);
+        return m ? { start: m.index, end: m.index + m[0].length, v: [m[1], m[2] || ""] } : null;
+      },
       render: function (rep, loc) {
         var v = (loc.v || [])[0] || "i";
         var pre = (loc.v || [])[1] || "";
-        return "register(" + v + "){" + pre + v + "=Object.assign({}," + v + ");try{if(!/^(hiddenWindow|storage\\.|memory\\.|memoryRelease)/.test(String(" + v + ".id)))"
+        return "register(" + v + "){" + pre + v + "=Object.assign({}," + v + ");try{if(!/^(" + PERIODIC_ALLOW + ")/.test(String(" + v + ".id)))"
           + v + ".everyMs=Math.max(" + v + ".everyMs||0,6e5);/*bzl-offline:periodic-floor*/}catch(_pf){}if(!(" + v + ".everyMs>0))throw new Error(`Periodic job ${" + v + ".id}: everyMs must be above 0`);";
       } }
     ,{ id: "F35-gate-all", soft: 1, desc: "默认解锁：能力门控 _gate 恒 allowed（超级记忆/自定义服务商/云遥测/Myth 全放开）",
@@ -1376,7 +1382,7 @@ function describeRoot(st) {
           " market=" + naText(["F3-marketplace-5m"], w.market6h ? "6h" : "5m") + " modelCfg=" + ((w.poll10m || w.periodicFloor) ? "10m" : "10s") +
           " banner=" + naText(["F5-banner-60s"], w.banner10m ? "10m" : "60s"),
     poll2: "sess=" + naText(["F11-session-poll-10m"], w.sess10m ? "10m" : "60s") + " term=" + ((w.term10m || w.periodicFloor) ? "10m" : "60s") +
-           " presence=" + (w.periodicFloor ? "10m" : (w.pres30s ? "30s" : "2.5s")) + (w.periodicFloor ? " floor=ALL" : ""),
+           " presence=" + (w.periodicFloor ? "15s" : (w.pres30s ? "30s" : "2.5s")) + (w.periodicFloor ? " floor=NET" : ""),
     net: "queue=" + (w.netQueue ? "6/merge/20s" : "off"),
     unlock: "capsGate=" + naText(["F35-gate-all"], w.gateAll ? "ALLOWED" : "gated") + " modeLock=" + (w.unlockAll ? "OFF" : "on") + " signinReq=" + (w.signinOff ? "OFF" : "on"),
     viking: "endpoint=" + naText(["F9-viking-endpoint-off"], w.vikGuard ? "GUARD" : "on") + " batch=" + naText(["F10-viking-batch-off"], w.vikBatchOff ? "OFF" : "on"),

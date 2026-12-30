@@ -95,7 +95,7 @@ function uiToast(msg,cls){
 
 var MODEKEYS=['agent','analyze','plan','normal','entanglement','agent_teams'];
 var LAST={base:{systemPrompt:'',modes:{}},cfg:{prompts:{modes:{}}}};
-var GOOD={'capsGate=ALLOWED':1,'modeLock=OFF':1,'signinReq=OFF':1,'presence=10m':1,'floor=ALL':1,'queue=6/merge/20s':1,'caps=PRO':1,'sendGate=OFF':1,'gate=OFF':1,'tokenView=PRO':1,'studio=PRO':1,'gate=SHORT':1,'bridge=ON':1,'bridge=v2':1,'updates=OFF':1,'hotAuto=OFF':1,'acMin=30m':1,'modelCfg=30m':1,'modelCfg=10m':1,'sched10s=OFF':1,'market=6h':1,'banner=10m':1,'sess=10m':1,'term=10m':1,'presence=30s':1,'endpoint=GUARD':1,'batch=OFF':1,'sys=EDITABLE':1,'mode=EDITABLE':1,'cfgChannel=ON':1,'controlUrl=OFF':1,'checksum=OK':1,'no14056=OFF':1,'nonce=HOOK':1,'f12=FORCED':1,'browserBar=ON':1,'browserBar=ON+fb':1,'builtin=OK':1,'seti=OK':1,'stream=TUNABLE':1};
+var GOOD={'capsGate=ALLOWED':1,'modeLock=OFF':1,'signinReq=OFF':1,'presence=10m':1,'presence=15s':1,'floor=ALL':1,'floor=NET':1,'queue=6/merge/20s':1,'caps=PRO':1,'sendGate=OFF':1,'gate=OFF':1,'tokenView=PRO':1,'studio=PRO':1,'gate=SHORT':1,'bridge=ON':1,'bridge=v2':1,'updates=OFF':1,'hotAuto=OFF':1,'acMin=30m':1,'modelCfg=30m':1,'modelCfg=10m':1,'sched10s=OFF':1,'market=6h':1,'banner=10m':1,'sess=10m':1,'term=10m':1,'presence=30s':1,'endpoint=GUARD':1,'batch=OFF':1,'sys=EDITABLE':1,'mode=EDITABLE':1,'cfgChannel=ON':1,'controlUrl=OFF':1,'checksum=OK':1,'no14056=OFF':1,'nonce=HOOK':1,'f12=FORCED':1,'browserBar=ON':1,'browserBar=ON+fb':1,'builtin=OK':1,'seti=OK':1,'stream=TUNABLE':1};
 /* ===== 3.6.2：把技术黑话翻成人话（原文保留在 tooltip / 技术细节里） ===== */
 var PLAINKEY={
  caps:{n:'功能解锁',v:{'PRO':['已开',1],'off':['没开',0]}},
@@ -113,7 +113,7 @@ var PLAINKEY={
  banner:{n:'公告刷新',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
  sess:{n:'会话同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
  term:{n:'终端同步',v:{'10m':['10 分钟',1],'60s':['60 秒',0]}},
- presence:{n:'在线状态上报',v:{'10m':['10 分钟',1],'30s':['30 秒一次',1],'2.5s':['2.5 秒一次',0]}},
+ presence:{n:'本地窗口心跳',v:{'15s':['15 秒（防失联）',1],'10m':['10 分钟',0],'30s':['30 秒一次',1],'2.5s':['2.5 秒一次',0]}},
  endpoint:{n:'记忆向量接口',v:{'GUARD':['已挡住',1],'on':['还开着',0]}},
  batch:{n:'批量上传',v:{'OFF':['已关',1],'on':['还开着',0]}},
  sys:{n:'系统提示词',v:{'EDITABLE':['可以改',1],'fixed':['锁死了',0]}},
@@ -133,7 +133,7 @@ var PLAINKEY={
  modeLock:{n:'高级模式锁',v:{'OFF':['已解锁',1],'on':['锁着',0]}},
  signinReq:{n:'登录强制要求',v:{'OFF':['已去掉',1],'on':['强制登录',0]}},
  queue:{n:'请求并发闸门',v:{'6/merge/20s':['限流防卡死已开',1],'off':['未开启',0]}},
- floor:{n:'后台周期任务',v:{'ALL':['全部≥10分钟',1]}},
+ floor:{n:'后台周期任务',v:{'ALL':['全部≥10分钟',1],'NET':['联网≥10分钟（本地不限）',1]}},
  unlock:{n:'总解锁',v:{'ALLOWED':['已解锁',1]}},
  studio2:{n:'',v:{}}
 };
@@ -769,7 +769,7 @@ function perRender(m) {
     + '<span class="mut">同时最多 6 个请求，多出来的排队而不是一起冲；一模一样的查询只发一次、结果共用；单个请求 20 秒没结果就直接断开，排太久的也会被丢掉，不会越堆越卡</span></span></div>';
   h += '<div class="row"><span class="k">请求追踪</span><span class="vs"><span class="chip g">可查</span>'
     + '<span class="mut">按 F12 打开控制台，敲 <code>BreezellOffline.netReport()</code> 就能看到哪些网址被挡、失败了几次、还有多久解除；敲 <code>BreezellOffline.netReset()</code> 立刻清零。排队统计在 <code>__bzlQReport()</code></span></span></div>';
-  h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 在线状态 10 分钟 · 应用市场 6 小时 · 插件自检和热更新 已关（后台任务统一下限 10 分钟）</span></span></div>';
+  h += '<div class="row"><span class="k">官方那些后台请求</span><span class="vs"><span class="mut">公告 10 分钟 · 模型配置 10 分钟 · 登录票据 10 分钟 · 应用市场 6 小时 · 插件自检和热更新 已关（联网任务下限 10 分钟；本地窗口心跳 presence.beat 保持 15 秒）</span></span></div>';
   h += '<div class="row"><span class="k">必须联网才能用的</span><span class="vs"><span class="chip g">没有了</span>'
     + '<span class="mut">模型目录、倍率、会话记录都在本地内置；公告、云同步、价格刷新在离线时直接跳过，不会卡住也不会报错</span></span></div>';
   if (m.sys) h += '<div class="row"><span class="k">系统</span><span class="vs"><span class="mut">内存 空闲 '
