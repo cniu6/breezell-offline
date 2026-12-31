@@ -4,11 +4,11 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
-const VERSION = "3.6.23";
+const VERSION = "3.6.24";
 /* 固定声明：本版补丁锚点针对的 Breezell 版本（换版本时这里要跟着改） */
-const BREEZELL_SUPPORTED = "1.4.780";
+const BREEZELL_SUPPORTED = "1.4.781";
 /* 实测验证过的版本列表（逐个核对锚点 + 补丁状态全绿）。扩列表时同步 BREEZELL_SUPPORT_RANGE。 */
-const BREEZELL_SUPPORTED_LIST = ["1.4.7", "1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773", "1.4.777", "1.4.779", "1.4.780"];
+const BREEZELL_SUPPORTED_LIST = ["1.4.7", "1.4.753", "1.4.756", "1.4.757", "1.4.763", "1.4.765", "1.4.771", "1.4.773", "1.4.777", "1.4.779", "1.4.780", "1.4.781"];
 /* 3.6.15：多版本离线兼容策略 —— 不再只靠白名单硬卡版本号。
  * 1) verified：BREEZELL_SUPPORTED_LIST 里逐个实测过的版本（含安装基线 1.4.7）；
  * 2) compatible：落在 BREEZELL_SUPPORT_RANGE 已验证同代区间内的版本（锚点形态与实测版一致），状态标 compatible；

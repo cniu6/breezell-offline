@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 3.6.24 — 2027-01-01
+- **适配官方热更新 `1.4.781`（VS Code `1.151.1`）**：修复队列「立即发送」、编辑重发卡顿、复制图片、屏幕操控中断与旧记忆还原等问题。`patchCli plan` 对比 `1.4.780` 共 70 项 **0 差异**；逐项核对 `hasMyth`（6）、`"myth"`（45）、`dark_selene`（634）、`entanglement`（141）、`agent_teams`（39）、`gateMyth`（5）、`selected==="myth"`（1）、`roleDefinition`（8）、`presence.beat`（15s / 75s TTL）及全部周期任务均无漂移；首次应用 `F34-periodic-floor` 完整保留 `register()` 前置 `disposed` 守卫。
+- **验证与产物**：`BREEZELL_SUPPORTED` 升至 `1.4.781` 并加入 `BREEZELL_SUPPORTED_LIST`（共 12 个实测版本）；`_test_offline_3619.js`（兼容 `hm-live` 形 C 的 `).__hm=`）**10/10 PASS**；七根（1.4.7 / 1.4.771 / 1.4.773 / 1.4.777 / 1.4.779 / 1.4.780 / 1.4.781）`doctor` 全绿 `OK core=7/7 floor=NET bridgeVer=3.6.24 checksum OK`；`breezell-offline-3.6.24.vsix` **235,986 B** / 22 entries / sha256 `b926cd0a56fce224bda6925c9376f23c4358374f3cf6e0a7ef0be3a9bbda938c`；`sync-repo.js --all --check` **0 差异**；发布 GitHub Release `v3.6.24`。
+
 ## 3.6.23 — 2026-12-31
 - **适配官方热更新 `1.4.780`**：官方标注「修改了部分核心代码，性能大幅提升」（含实时对话导图、记忆读取与长列表性能优化、修复插件页面 service worker 报错与电脑时间偏差验证失败）。`patchCli plan` 对比 `1.4.779` 共 70 项 **0 差异**；逐项核对 `hasMyth`（6）、`"myth"`（45）、`dark_selene`（634）、`entanglement`（141）、`agent_teams`（39）、`gateMyth`（5）、`selected==="myth"`（1）、`roleDefinition`（8）、`presence.beat`（15s / 75s TTL）及全部周期任务均无漂移；首次应用 `F34-periodic-floor` 完整保留 `register()` 前置 `disposed` 守卫。
 - **验证与产物**：`BREEZELL_SUPPORTED` 升至 `1.4.780` 并加入 `BREEZELL_SUPPORTED_LIST`（共 11 个实测版本）；`_test_offline_3619.js` **10/10 PASS**；六根（1.4.7 / 1.4.771 / 1.4.773 / 1.4.777 / 1.4.779 / 1.4.780）`doctor` 全绿 `OK core=7/7 floor=NET bridgeVer=3.6.23 checksum OK`；`breezell-offline-3.6.23.vsix` **235,983 B** / 22 entries / sha256 `5a981ddf9385e46cc426137194d7abb18390b8a2b42301a4ff43a2238fa56be5`；`sync-repo.js --all --check` **0 差异**。
